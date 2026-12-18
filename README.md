@@ -34,11 +34,15 @@ colored blocks and a stationary screen; scripted clients receive plain ASCII
 frames. No external game graphics, fonts, or artwork are used.
 
 Gravity advances every 850 ms, and action redraws are rate-limited to 150 ms.
-Keys: A/D move, W rotates, S drops one step, X drops a piece. Interactive SSH
-sessions accept individual key presses without Enter; use a PTY (`ssh -t`).
-The optional local `cargo run` mode may still require Enter depending on your
-terminal. Q remains an exit key (not shown on the gameplay prompt), and Ctrl-C
-or the standard SSH disconnect sequence are also available.
+Keys: A/D move, W rotates, S drops one step, X drops a piece. All games accept individual keys without Enter: the shared executable
+automatically switches a Unix PTY into immediate keypress mode, including
+direct Docker or Cargo launches. Connect interactively with
+`ssh -tt -p 2222 visitor@127.0.0.1`. Q and Ctrl-C close the game cleanly.
+Scripted streams remain supported, but a client must allocate a PTY for
+interactive single-key input. A failed PTY setup exits explicitly, rather
+than silently falling back to canonical input. On exit the original terminal
+settings are restored; after a forced kill of a local process, use `stty sane`
+if necessary.
 The login message says "2000 lines for release". Reaching that goal completes
 and closes the decoy session; it does not grant a real shell. There is no fixed
 gameplay deadline: play also ends on overflow, disconnect, explicit exit, or

@@ -439,7 +439,7 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
             if dirty { wake = wake.min(next_render); }
             let wait = wake.saturating_duration_since(Instant::now());
             match input.recv_timeout(wait) {
-                Ok(b'q' | b'Q') => return Ok(End::Quit),
+                Ok(b'q' | b'Q' | 3) => return Ok(End::Quit),
                 Ok(_) if paused => {}
                 Ok(b'a' | b'A') => { game.shift(-1,0); dirty = true; }
                 Ok(b'd' | b'D') => { game.shift(1,0); dirty = true; }

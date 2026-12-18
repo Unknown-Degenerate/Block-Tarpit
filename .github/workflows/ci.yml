@@ -17,6 +17,7 @@ jobs:
       - run: python3 tests/test_garbage_formations.py
       - run: python3 tests/test_rotation.py
       - run: cargo build --release
+      - run: python3 tests/test_live_keypress.py
   container:
     strategy:
       matrix:
@@ -46,6 +47,7 @@ jobs:
             grep -F 'ROGUE ACCESS' result.txt
             docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='rogue-access';" | grep -E '^[1-9][0-9]*$'
           fi
+      - run: python3 tests/test_live_keypress.py --ssh "${{ matrix.game }}"
       - if: matrix.game == 'block-tarpit'
         run: python3 tests/test_duel_ssh.py
       - if: matrix.game == 'rogue-access'

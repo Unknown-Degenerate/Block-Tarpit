@@ -57,7 +57,7 @@ Names are working titles; any third-party game is included by its licensed
 upstream distribution, not represented as our own engine. No commercial
 game binaries or assets are shipped.
 
-## Milestone 1 — Rogue Access and score adapter (v0.7.1 preview)
+## Milestone 1 — Rogue Access and score adapter (v0.7.2 preview)
 
 - Implemented on the first independent game branch as an original Rust
   procedural roguelike rather than importing Rogue. Five depths, 13 sectors,
@@ -130,8 +130,11 @@ Build an original shared roguelike on `games/the-depths`:
 
 ## Release gates for every new game
 
-1. Test local gameplay, success, death, quit, abrupt disconnect, and input
-   floods; compare PTY and scripted behavior.
+1. **Non-negotiable input gate:** test actual single-byte actions without Enter
+   for every installed game, both directly and through a real SSH PTY. Reuse
+   the shared terminal::run_with_io layer; never use a line-input loop.
+   Test success, death, quit, abrupt disconnect, Ctrl-C and input floods.
+   `tests/test_live_keypress.py` is the common live regression check.
 2. Verify fixed daily dispatch, same-date stability, UTC midnight rollover,
    and no mid-session game switching. An unsupported or missing game fails
    closed rather than opening a shell.
@@ -147,6 +150,6 @@ Build an original shared roguelike on `games/the-depths`:
 The eventual roster rotates every UTC day in its configured list order,
 not necessarily a fixed week. With eleven merged games the cycle is eleven
 days. Schedule changes are intentionally explicit builds, not live
-downloads. Stable main retains the one-game cycle until the v0.7.1 preview passes its
+downloads. Stable main retains the one-game cycle until the v0.7.2 preview passes its
 release gates. The preview enables Block-Tarpit and Rogue Access on alternating
 UTC dates.

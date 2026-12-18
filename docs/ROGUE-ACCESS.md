@@ -1,4 +1,4 @@
-# Rogue Access: Tactical Expedition (v0.7.1 preview)
+# Rogue Access: Tactical Expedition (v0.7.2 preview)
 
 Original terminal roguelike; no external game engine, copied maps or artwork.
 The goal is to recover a fictional archive. Completion ends the decoy session.
