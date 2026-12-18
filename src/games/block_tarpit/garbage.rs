@@ -1,37 +1,123 @@
-//! Original nine-column garbage formations. Each slice lists rows from
-//! top to bottom. These are new patterns, not layouts from another game.
+//! Ten-column, user-supplied garbage masks in top-to-bottom order.
 use super::WIDTH;
 
 pub const FULL_ROW: u16 = (1 << WIDTH) - 1;
 
 pub const FORMATIONS: [&[u16]; 10] = [
-    // Scattered islands.
-    &[0b010001000, 0b011011010],
-    // Broken stair.
-    &[0b100000000, 0b110000100, 0b111001100],
-    // Offset mesas.
-    &[0b000000100, 0b000110100, 0b001110110],
-    // Forked escarpment.
-    &[0b001000000, 0b011000000, 0b011100010, 0b111101011],
-    // Double steps.
-    &[0b010000000, 0b011000000, 0b011101000, 0b011101101],
-    // Central spire.
-    &[0b000010000, 0b000110000, 0b001110010, 0b101111010],
-    // Hill and island.
-    &[0b010000000, 0b111000010, 0b111100110],
-    // Offset pocket.
-    &[0b000001000, 0b011001100, 0b011011101],
-    // Zigzag shore.
-    &[0b000101001, 0b101101101],
-    // Stepped tower — sparse opponents only.
-    &[0b000000010, 0b000000010, 0b000000011, 0b000000111, 0b000000111, 0b000100111, 0b101110111],
+    // Playfield 1
+    &[
+        0b1010101010,
+        0b0101010101,
+    ],
+
+    // Playfield 2
+    &[
+        0b0010000100,
+        0b0101111010,
+        0b1000110001,
+    ],
+
+    // Playfield 3
+    &[
+        0b0000110000,
+        0b0011001100,
+        0b1100110011,
+    ],
+
+    // Playfield 4
+    &[
+        0b0011111100,
+        0b0110110110,
+        0b0111111110,
+        0b0010110100,
+    ],
+
+    // Playfield 5
+    &[
+        0b1110000111,
+        0b1010110101,
+        0b1110000111,
+    ],
+
+    // Playfield 6
+    &[
+        0b1000000001,
+        0b0111111110,
+        0b0111111110,
+        0b1010110101,
+    ],
+
+    // Playfield 7
+    &[
+        0b0010000100,
+        0b0111001110,
+        0b1101111011,
+    ],
+
+    // Playfield 8
+    &[
+        0b1000000001,
+        0b1100110011,
+        0b1011111101,
+    ],
+
+    // Playfield 9
+    &[
+        0b0111111110,
+        0b0111111110,
+        0b1010101010,
+    ],
+
+    // Playfield 10 — selected only when receiver has 1 or 2 occupied rows
+    &[
+        0b1000000000,
+        0b1000000000,
+        0b1000000000,
+        0b1000000000,
+        0b1000000000,
+        0b1000000000,
+        0b1000000000,
+        0b0101010101,
+    ],
 ];
 
-/// Formation 10 is eligible only when exactly one or two settled rows
-/// contain blocks. In every other case choose from the first nine.
-pub fn select(occupied: usize, entropy: u64) -> usize {
+/// Avoid consecutive identical received layouts. Formation 10 is eligible
+/// only with one or two occupied settled rows on the recipient's actual board.
+pub fn select(occupied: usize, last: Option<usize>, entropy: u64) -> usize {
     let eligible = if (1..=2).contains(&occupied) { 10 } else { 9 };
-    (entropy % eligible) as usize
+    let excluded = last.filter(|&index| index < eligible);
+    let available = eligible - if excluded.is_some() { 1 } else { 0 };
+    let mut index = (entropy % available as u64) as usize;
+    if excluded.is_some_and(|previous| index >= previous) {
+        index += 1;
+    }
+    index
+}
+
+/// Per-player, per-duel quad-clear cycle. Non-quad clears do not change it.
+#[derive(Debug, Default)]
+pub struct AttackCycle {
+    quads: u8,
+}
+
+impl AttackCycle {
+    pub fn reset(&mut self) { self.quads = 0; }
+
+    pub fn attack(&mut self, cleared: u32) -> Attack {
+        match cleared {
+            2 | 3 => Attack { lines:cleared-1, patterns:0 },
+            4 => {
+                self.quads += 1;
+                if self.quads == 4 {
+                    self.reset();
+                    Attack { lines:0, patterns:1 }
+                } else {
+                    Attack { lines:3, patterns:0 }
+                }
+            }
+            _ => Attack::default(),
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -51,25 +137,55 @@ mod tests {
     use super::*;
     #[test]
     fn masks_are_nonempty_incomplete_and_fit_the_well() {
-        for formation in FORMATIONS {
+        assert_eq!(WIDTH, 10);
+        assert_eq!(FORMATIONS.len(), 10);
+        assert_eq!(FORMATIONS.map(|f| f.len()), [2,3,3,4,3,4,3,3,3,8]);
+        for (index, formation) in FORMATIONS.iter().enumerate() {
             assert!(!formation.is_empty());
-            for &row in formation {
+            assert!(FORMATIONS[..index].iter().all(|other| other != formation));
+            for &row in *formation {
                 assert!(row > 0 && row < FULL_ROW);
-            }
-            let blocks: u32 = formation.iter().map(|row| row.count_ones()).sum();
-            assert!(blocks as usize * 5 <= formation.len() * WIDTH * 3);
-            for pair in formation.windows(2) {
-                assert_eq!(pair[0] & !pair[1], 0, "unsupported upper cell");
             }
         }
     }
     #[test]
-    fn tenth_formation_only_eligible_with_one_or_two_occupied_rows() {
+    fn formation_selection_has_no_repeats_and_respects_receiver_eligibility() {
         for occupied in 0..=16 {
-            let choices: Vec<_> = (0..90).map(|n| select(occupied,n)).collect();
-            assert_eq!(choices.contains(&9), occupied == 1 || occupied == 2);
-            for index in 0..9 { assert!(choices.contains(&index)); }
+            let eligible = if occupied == 1 || occupied == 2 { 10 } else { 9 };
+            for last in std::iter::once(None).chain((0..10).map(Some)) {
+                let choices: std::collections::HashSet<_> =
+                    (0..90).map(|entropy| select(occupied,last,entropy)).collect();
+                let expected: std::collections::HashSet<_> =
+                    (0..eligible).filter(|&index| Some(index) != last).collect();
+                assert_eq!(choices, expected);
+            }
         }
+    }
+    #[test]
+    fn every_fourth_quad_sends_a_formation_other_quads_send_three_rows() {
+        let mut cycle=AttackCycle::default();
+        for number in 1..=16 {
+            assert_eq!(cycle.attack(4), if number % 4 == 0 {
+                Attack { lines:0, patterns:1 }
+            } else {
+                Attack { lines:3, patterns:0 }
+            });
+            assert_eq!(cycle.attack(0), Attack::default());
+            assert_eq!(cycle.attack(1), Attack::default());
+            assert_eq!(cycle.attack(2), Attack { lines:1, patterns:0 });
+            assert_eq!(cycle.attack(3), Attack { lines:2, patterns:0 });
+        }
+    }
+    #[test]
+    fn reset_discards_partial_cycle_and_players_count_independently() {
+        let mut a=AttackCycle::default();
+        let mut b=AttackCycle::default();
+        for _ in 0..3 { a.attack(4); }
+        assert_eq!(b.attack(4), Attack { lines:3, patterns:0 });
+        assert_eq!(a.attack(4), Attack { lines:0, patterns:1 });
+        for _ in 0..3 { a.attack(4); }
+        a.reset();
+        assert_eq!(a.attack(4), Attack { lines:3, patterns:0 });
     }
     #[test]
     fn independent_attack_queue_caps() {

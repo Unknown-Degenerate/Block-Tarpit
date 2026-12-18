@@ -1,6 +1,6 @@
 mod multiplayer;
 mod garbage;
-use self::garbage::{Attack, FORMATIONS, FULL_ROW};
+use self::garbage::{Attack, AttackCycle, FORMATIONS, FULL_ROW};
 use self::multiplayer::{MatchClient, Rival, Snapshot};
 use std::io::{self, Write};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -12,7 +12,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const WIDTH: usize = 9;
+const WIDTH: usize = 10;
 const HEIGHT: usize = 16;
 const SAVE_INTERVAL: Duration = Duration::from_secs(30);
 const INPUT_INTERVAL: Duration = Duration::from_millis(20);
@@ -67,6 +67,8 @@ struct Game {
     drawn: [u64; 7],
     state: u64,
     garbage_state: u64,
+    attack_cycle: AttackCycle,
+    last_formation: Option<usize>,
     versus: bool,
     attack_received: bool,
     versus_rows: u64,
@@ -84,6 +86,8 @@ impl Game {
             drawn: [0; 7],
             state: seed.max(1),
             garbage_state: (seed ^ 0x9e3779b97f4a7c15).max(1),
+            attack_cycle: AttackCycle::default(),
+            last_formation: None,
             versus: false,
             attack_received: false,
             versus_rows: 0,
@@ -227,20 +231,21 @@ impl Game {
             // Use the actual receiving board, never the sender's stale snapshot.
             // Re-evaluate eligibility after each incoming formation.
             let occupied=self.occupied_rows();
-            let index=garbage::select(occupied,self.garbage_random());
+            let entropy=self.garbage_random();
+            let index=garbage::select(occupied,self.last_formation,entropy);
+            self.last_formation=Some(index);
             for &mask in FORMATIONS[index] {
                 if self.dead { return; }
                 self.insert_garbage_mask(mask);
             }
         }
     }
-    fn attacks(&self, cleared:u32)->Attack {
+    fn attacks(&mut self, cleared:u32)->Attack {
         if !self.versus { return Attack::default(); }
-        match cleared {
-            2 | 3 => Attack { lines:cleared-1, patterns:0 },
-            4 => Attack { lines:0, patterns:1 },
-            _ => Attack::default(),
-        }
+        self.attack_cycle.attack(cleared)
+    }
+    fn reset_attack_cycle(&mut self) {
+        self.attack_cycle.reset();
     }
     fn goal_reached(&self) -> bool { self.rows >= RELEASE_LINES }
 
@@ -257,7 +262,8 @@ impl Game {
                 writeln!(out, "DUEL ACTIVE // SCORE x2 | ADH-D-DoS")?;
                 if self.attack_received { writeln!(out, "ADH-D-DoS: incoming well interference")?; }
             }
-            writeln!(out, "{:<20}   {:<27}   {:<20}", "YOUR PIT", "STATUS / NEXT PIECE", "CHALLENGER PIT")?;
+            writeln!(out, "{:<well$}   {:<status$}   {:<well$}", "YOUR PIT", "STATUS / NEXT PIECE",
+                "CHALLENGER PIT", well=WIDTH*2+2, status=SIDEBAR_WIDTH+2)?;
             writeln!(out, "RIVAL SCORE: {} | RIVAL LINES: {}", duel.snapshot.score,duel.snapshot.lines)?;
         }
         write!(out, "+{}+   +{}+", "-".repeat(WIDTH*2), "-".repeat(SIDEBAR_WIDTH))?;
@@ -394,6 +400,7 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
                             let paused=exchange.rival.as_ref().is_some_and(|r|r.pause_ms>0);
                             let had_rival=rival.is_some();
                             rival=exchange.rival;
+                            if changed { game.reset_attack_cycle(); }
                             game.versus=rival.is_some() && !paused;
                             outbound=Attack::default();
                             if !exchange.incoming.is_empty() { game.add_garbage(exchange.incoming); }
@@ -406,6 +413,7 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
                             dirty|=rival.is_some();
                             rival=None;
                             game.versus=false;
+                            game.reset_attack_cycle();
                             outbound=Attack::default();
                         }
                     }
@@ -553,11 +561,64 @@ mod tests {
             assert!(!g.dead);
             let added=g.occupied_rows()-occupied;
             if occupied==1 || occupied==2 {
-                assert_eq!(added,7);
+                assert_eq!(added,FORMATIONS[9].len());
             } else {
                 assert!((2..=4).contains(&added));
             }
         }
+    }
+    #[test]
+    fn successive_received_formations_differ_even_when_entropy_repeats() {
+        let mut g=Game::new(17);
+        // The same seed would always select the same layout without exclusion.
+        for _ in 0..20 {
+            let previous=g.last_formation;
+            g.board=[[0;WIDTH];HEIGHT];
+            g.spawn();
+            g.garbage_state=1;
+            g.add_garbage(Attack { lines:0, patterns:1 });
+            assert_ne!(g.last_formation,previous);
+            assert!(g.last_formation.is_some_and(|index| index < 9));
+            assert!(!g.dead);
+        }
+    }
+    #[test]
+    fn solo_clears_and_new_matches_do_not_advance_a_duel_cycle() {
+        let mut g=Game::new(7);
+        for _ in 0..4 { assert_eq!(g.attacks(4),Attack::default()); }
+        g.versus=true;
+        for _ in 0..3 { assert_eq!(g.attacks(4),Attack { lines:3,patterns:0 }); }
+        g.reset_attack_cycle();
+        assert_eq!(g.attacks(4),Attack { lines:3,patterns:0 });
+    }
+    #[test]
+    fn actual_four_line_clears_drive_the_cycle() {
+        let mut g=Game::new(7);
+        g.versus=true;
+        for number in 1..=8 {
+            for y in HEIGHT-4..HEIGHT {
+                g.board[y]=[1;WIDTH];
+                g.board[y][WIDTH-1]=0;
+            }
+            g.active=Piece { x:(WIDTH-1) as i32,y:0,kind:0,
+                cells:vec![(0,0),(0,1),(0,2),(0,3)] };
+            let cleared=g.drop_piece();
+            assert_eq!(cleared,4);
+            assert_eq!(g.occupied_rows(),0);
+            assert_eq!(g.attacks(cleared),if number % 4 == 0 {
+                Attack { lines:0, patterns:1 }
+            } else {
+                Attack { lines:3, patterns:0 }
+            });
+            assert_eq!(g.rows,number*4);
+        }
+    }
+    #[test]
+    fn ten_column_well_and_snapshot_geometry() {
+        let g=Game::new(7);
+        assert_eq!(WIDTH,10);
+        assert_eq!(HEIGHT,16);
+        assert_eq!(g.snapshot().board.len(),160);
     }
     #[test]
     fn formation_rows_keep_order_and_preserve_existing_blocks() {
@@ -565,11 +626,12 @@ mod tests {
         g.board[HEIGHT-1][0]=1;
         for &row in FORMATIONS[9] { g.insert_garbage_mask(row); }
         assert!(!g.dead);
-        assert_eq!(g.board[HEIGHT-8][0],1);
+        let height=FORMATIONS[9].len();
+        assert_eq!(g.board[HEIGHT-height-1][0],1);
         for (y,&mask) in FORMATIONS[9].iter().enumerate() {
             for x in 0..WIDTH {
                 let expected=if mask & (1 << (WIDTH-1-x)) != 0 { GARBAGE_KIND } else { 0 };
-                assert_eq!(g.board[HEIGHT-7+y][x],expected);
+                assert_eq!(g.board[HEIGHT-height+y][x],expected);
             }
         }
     }
@@ -583,6 +645,7 @@ mod tests {
         assert_eq!(g.attacks(1),Attack::default());
         assert_eq!(g.attacks(2),Attack { lines:1,patterns:0 });
         assert_eq!(g.attacks(3),Attack { lines:2,patterns:0 });
+        for _ in 0..3 { assert_eq!(g.attacks(4),Attack { lines:3,patterns:0 }); }
         assert_eq!(g.attacks(4),Attack { lines:0,patterns:1 });
         g.board[HEIGHT-1]=[1;WIDTH];
         g.clear_rows();
@@ -602,6 +665,22 @@ mod tests {
         assert!(text.contains("A new challenger has arrived"));
         assert!(text.contains("YOUR PIT"));
         assert!(text.contains("CHALLENGER PIT"));
+    }
+    #[test]
+    fn fully_colored_ten_column_duel_fits_the_bounded_frame_writer() {
+        let mut g=Game::new(7);
+        g.board=[[GARBAGE_KIND;WIDTH];HEIGHT];
+        g.rows=u64::MAX;
+        g.placed=u64::MAX;
+        g.drawn=[u64::MAX;7];
+        let rival=Rival { id:2,snapshot:Snapshot {
+            board:vec![GARBAGE_KIND;WIDTH*HEIGHT],score:u64::MAX,lines:u64::MAX,
+        },pause_ms:0 };
+        let (tx,rx)=mpsc::sync_channel(1);
+        let mut writer=FrameWriter { tx, buf:Vec::new() };
+        g.render(&mut writer,u64::MAX,true,Some(&rival)).unwrap();
+        let frame=rx.try_recv().unwrap();
+        assert!(frame.len()<=8192);
     }
     #[test]
     fn adhd_dos_label_is_gameplay_only() {

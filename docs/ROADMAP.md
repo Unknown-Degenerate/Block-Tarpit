@@ -30,7 +30,7 @@ attacks, or forced persistence. Use only on an authorized network.
 - Initially only Block-Tarpit is enabled. Unit tests exercise a synthetic
   three-slot rotation independently of the production roster.
 - Preserve the existing falling-block score database and matchmaking; use the
-  [original ten garbage patterns](../src/games/block_tarpit/README.md#quad-clear-garbage-formations). Formation 10 requires one or two occupied
+  [ten garbage masks](../src/games/block_tarpit/README.md#quad-clear-garbage-formations). Formation 10 requires one or two occupied
   settled rows. Multiplayer garbage attacks are called **ADH-D-DoS**,
   "a denial of service aimed at the other well." This name refers only to an
   in-game attack; it never generates network traffic or attacks resources.
@@ -41,7 +41,7 @@ attacks, or forced persistence. Use only on an authorized network.
 
 | Order | Game | Dedicated branch | Design/source |
 | --- | --- | --- | --- |
-| 0 | Block-Tarpit | games/block-tarpit | Existing original 9×16 falling-block puzzle + duels |
+| 0 | Block-Tarpit | games/block-tarpit | Existing original 10×16 falling-block puzzle + duels |
 | 1 | Rogue Access | games/rogue-access | Original procedural dungeon engine; no imported source |
 | 2 | The Counter | games/the-counter | Original shared crate-pushing room, original levels |
 | 3 | The Depths | games/the-depths | Original compact shared roguelike with an independent engine |
@@ -80,6 +80,18 @@ game binaries or assets are shipped.
   PTY results, full gameplay, concurrency and resource/isolation checks
   remain release gates before merging this preview into stable main.
   CI contains per-title SSH jobs.
+
+## Milestone 1a — Block-Tarpit duel update (v0.7.3 preview)
+
+- Widen the well to ten columns, retaining sixteen rows, and migrate the
+  ephemeral matchmaking snapshot size from 144 to 160 cells by recreating
+  the container. Leave the persistent score database intact.
+- Install the user-supplied ten-bit garbage masks. Every fourth quad clear
+  per player per duel sends a special formation instead of three ordinary
+  rows. The recipient excludes its previous special layout and enforces
+  the one-or-two-occupied-rows rule for formation 10.
+- Run the new Rust regressions and repeat the live SSH validation before
+  merging; the previous operator-reported passes apply to v0.7.2.
 
 ## Milestone 2 — The Counter
 
@@ -154,6 +166,6 @@ Build an original shared roguelike on `games/the-depths`:
 The eventual roster rotates every UTC day in its configured list order,
 not necessarily a fixed week. With eleven merged games the cycle is eleven
 days. Schedule changes are intentionally explicit builds, not live
-downloads. Stable main retains the one-game cycle until the v0.7.2 preview passes its
+downloads. Stable main retains the one-game cycle until the v0.7.3 preview passes its
 release gates. The preview enables Block-Tarpit and Rogue Access on alternating
 UTC dates.

@@ -63,7 +63,7 @@ game stays unchanged across midnight. The compiled allowlist rejects unknown
 or duplicate IDs. The schedule is embedded during the build; editing it
 requires rebuilding once, not restarting the service each day.
 
-The v0.7.2 preview registers `block-tarpit` and `rogue-access`, alternating on
+The v0.7.3 preview registers `block-tarpit` and `rogue-access`, alternating on
 UTC dates. Use `cargo run -- --today` to print the active title, or
 `cargo run -- --game rogue-access` for a local test. The SSH wrapper ignores
 all remote command arguments, so a client cannot select a different title. See [the implementation roadmap](docs/ROADMAP.md) for the planned
@@ -76,7 +76,7 @@ cargo test
 cargo run --release -- --game block-tarpit
 ```
 
-The original 9 × 16 well uses only the seven mathematical tetrominoes (I, J, L, O, S, T, Z).
+The original 10 × 16 well uses only the seven mathematical tetrominoes (I, J, L, O, S, T, Z).
 A retro terminal interface displays a live next-piece preview, current points,
 the number of cleared lines, and per-shape draw counts. PTY clients get
 colored blocks and a stationary screen; scripted clients receive plain ASCII
@@ -152,7 +152,8 @@ connection events to Docker. Passwords are not recorded.
 
 ## Block-Tarpit challenger duels: ADH-D-DoS
 
-Start the container, then open two independent interactive SSH sessions:
+When Block-Tarpit is the scheduled game, start the container and open two
+independent interactive SSH sessions:
 
 ```sh
 ssh -tt -p 2222 visitor@127.0.0.1
@@ -167,32 +168,36 @@ Multiline garbage attacks are called **ADH-D-DoS**, "a denial of service
 aimed at the other well." This is a game mechanic, not actual network
 denial-of-service activity.
 
-| Rows cleared by one piece | Garbage rows sent to rival |
-| ---: | ---: |
-| 1 | 0 |
-| 2 | 1 |
-| 3 | 2 |
-| 4 | One randomly selected original garbage formation |
+| Rows cleared by one piece | Garbage sent to rival |
+| ---: | --- |
+| 1 | None |
+| 2 | 1 ordinary row |
+| 3 | 2 ordinary rows |
+| 4 (first three quads per cycle) | 3 ordinary rows |
+| 4 (every fourth quad) | 1 special formation |
 
-Ordinary garbage rows contain one randomly positioned empty cell. A four-line
-clear instead sends one of ten original fixed formations, inspired by the
-idea of rotating two-player starting layouts described on
-[TetrisWiki](https://tetris.wiki/Tetris_Plus); none of those game levels are
-copied. [Preview all ten formations](src/games/block_tarpit/README.md#quad-clear-garbage-formations). The first nine formations use 2–4 rows with sparse, supported columns and open
-channels; formation 10 is a taller seven-row stepped tower. Formation 10 is eligible **only** when exactly one or two
-settled rows in the receiving pit contain pieces. An empty pit, or a pit
-with three or more occupied rows, receives only formations 1–9. Selection
-is randomized and occurs on the actual receiving board after ordinary
-garbage; the falling piece does not count. Garbage raises the stack and
-can cause a top-out. Points from line clears and piece
-placements during an active duel earn a 2× multiplier; prior solo points are
+Each player counts quad clears independently during an active duel; a new
+opponent resets the counter. Solo clears and other sizes of line clear do
+not advance it. After the fourth quad the cycle repeats.
+
+Ordinary garbage rows contain one random hole. Every fourth quad instead
+sends one of the [ten supplied formations](src/games/block_tarpit/README.md#quad-clear-garbage-formations).
+Formation 10 is eight rows tall and eligible **only** when exactly one or two
+settled rows in the receiving pit contain pieces. The receiver selects a
+random eligible formation excluding the last special formation it received
+during its run, so consecutive identical layouts are impossible. Selection
+uses the actual receiving board after ordinary garbage; the active piece
+does not count. Garbage raises the stack and can cause a top-out.
+Points from line clears and piece placements during an active duel earn a 2× multiplier; prior solo points are
 not retroactively changed. Both players can continue toward the 2,000-line
 challenge. A defeated or disconnected opponent leaves the remaining player
 in solo play; another unpaired session can join later. With 4 connections,
 two independent matches can run. An odd extra player waits while playing solo.
 
-A container-local SQLite match registry exchanges board snapshots and
-garbage every 250 ms. It is separate from the persistent high-score database,
+A container-local SQLite match registry exchanges 160-cell board snapshots
+and garbage every 250 ms. v0.7.3 requires a container rebuild/recreation
+from the old 144-cell schema. The transient registry is on tmpfs and is
+recreated; do not delete the persistent high-score volume. The registry
 uses bounded queues (32 ordinary rows and four formation events per player),
 and clears disconnected or stale matches (15-second
 heartbeat timeout for abrupt exits). Protocol transactions are parameterized
@@ -263,7 +268,7 @@ The preserved `block-tarpit` branch contains the old standalone project.
 
 ## Development status and unfinished work
 
-The v0.7.2 preview contains the daily dispatcher, Block-Tarpit (including
+The v0.7.3 preview contains the daily dispatcher, Block-Tarpit (including
 ADH-D-DoS duels), Rogue Access, and the shared keypress implementation.
 Stable main remains at v0.6.1 until the preview passes its release gates.
 
@@ -274,9 +279,11 @@ Stable main remains at v0.6.1 until the preview passes its release gates.
   wrapper tests.
 - [x] CPU-quota formatting tested with a simulated 22-CPU host in the C
   locale. Portuguese-locale coverage requires that locale to be installed.
-- [x] Rust compilation and unit tests passed (operator report, 2026-12-18).
-- [x] Live SSH single-key tests passed for both games (operator report,
-  2026-12-18).
+- [x] v0.7.2 Rust compilation, unit tests and live SSH single-key tests
+  passed for both games (operator report, 2026-12-18).
+- [ ] Build v0.7.3 and run Rust unit tests, including the new ten-column
+  well, fourth-quad cadence, and nonrepeating layout selection.
+- [ ] Repeat both games' live SSH keypress tests in the rebuilt container.
 - [ ] Run the compiled direct-terminal PTY regression test for both games
   (not separately reported). Check held keys, latency, terminal sizes,
   keypad input and common SSH clients.
@@ -285,16 +292,18 @@ Stable main remains at v0.6.1 until the preview passes its release gates.
 - [ ] Verify actual UTC midnight rollover and that ongoing sessions retain
   their original game. Check live score persistence across restarts.
 - [ ] Play Block-Tarpit with two, three and four simultaneous sessions;
-  check pairing, garbage, score multipliers, top-outs and stale-session cleanup.
-  See the [Block-Tarpit validation checklist](src/games/block_tarpit/README.md#validation-status--v072-preview).
+  check pairing, fourth-quad cadence, nonrepeating formations, score multipliers,
+  top-outs and stale-session cleanup.
+  See the [Block-Tarpit validation checklist](src/games/block_tarpit/README.md#validation-status--v073-preview).
 - [ ] Complete the [Rogue Access gameplay test checklist](src/games/rogue_access/README.md#still-to-test).
 - [ ] Stress-test collective CPU, memory and PID ceilings and session isolation.
   Validate SSH routing in an authorized lab, including key-only management
   access, decoy separation, and refusal of shell commands and forwarding.
 
-Offline regressions passed in the development workspace. The additional Rust
-and live SSH keypress passes were reported by the operator on 2026-12-18;
-their detailed logs were not supplied. These results do not establish
+Offline regressions passed in the development workspace. Rust and live SSH
+keypress passes for v0.7.2 were reported by the operator on 2026-12-18;
+their detailed logs were not supplied. The changed v0.7.3 build has not yet
+been compiled or exercised through live SSH here. These results do not establish
 production hardening or completion of the remaining release gates.
 
 ### Implementation queue

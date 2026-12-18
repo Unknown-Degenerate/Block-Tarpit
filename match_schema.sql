@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS match_player (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     heartbeat_ms INTEGER NOT NULL,
-    board BLOB NOT NULL CHECK(length(board) = 144),
+    board BLOB NOT NULL CHECK(length(board) = 160),
     score INTEGER NOT NULL CHECK(score >= 0),
     lines INTEGER NOT NULL CHECK(lines >= 0),
     partner INTEGER,
