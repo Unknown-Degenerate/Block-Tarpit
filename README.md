@@ -1,4 +1,4 @@
-# Fail2Play
+# Rogue Access
 
 An isolated SSH arcade honeypot with daily game rotation. The first installed
 games are Block-Tarpit, an original terminal falling-block puzzle, and
