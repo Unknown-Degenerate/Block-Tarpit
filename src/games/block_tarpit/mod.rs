@@ -2,8 +2,10 @@ mod multiplayer;
 mod garbage;
 use self::garbage::{Attack, FORMATIONS, FULL_ROW};
 use self::multiplayer::{MatchClient, Rival, Snapshot};
-use std::io::{self, BufRead, IsTerminal, Write};
-use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
+use std::io::{self, Write};
+use std::sync::mpsc::{self, RecvTimeoutError};
+#[cfg(test)]
+use crate::terminal::FrameWriter;
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -360,26 +362,6 @@ fn checkpoint(recorder: Option<&ScoreRecorder>, game: &Game, start: Instant) {
     }
 }
 
-// A bounded asynchronous writer prevents an unresponsive SSH client from blocking
-// the game or accumulating unbounded output; a full queue ends the session.
-struct FrameWriter {
-    tx: SyncSender<Vec<u8>>,
-    buf: Vec<u8>,
-}
-impl Write for FrameWriter {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if self.buf.len().saturating_add(bytes.len()) > 8192 {
-            return Err(io::Error::other("frame exceeds limit"));
-        }
-        self.buf.extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        if self.buf.is_empty() { return Ok(()); }
-        self.tx.try_send(std::mem::take(&mut self.buf))
-            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "client output unavailable"))
-    }
-}
 
 fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
        recorder: Option<&ScoreRecorder>, interactive: bool) -> io::Result<()> {
@@ -491,38 +473,10 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
     out.flush()
 }
 pub fn launch() -> io::Result<()> {
-    let (tx, rx) = mpsc::sync_channel::<u8>(64);
-    thread::spawn(move || {
-        let stdin = io::stdin();
-        let mut input = stdin.lock();
-        loop {
-            let bytes = match input.fill_buf() { Ok(b) if !b.is_empty() => b, _ => break };
-            let len = bytes.len();
-            for &b in bytes {
-                if tx.send(b).is_err() { return; }
-            }
-            input.consume(len);
-        }
-    });
-    let interactive = io::stdout().is_terminal();
-    let (frame_tx, frame_rx) = mpsc::sync_channel::<Vec<u8>>(4);
-    let (done_tx, done_rx) = mpsc::channel();
-    thread::spawn(move || {
-        let stdout = io::stdout();
-        let mut out = stdout.lock();
-        for frame in frame_rx {
-            if out.write_all(&frame).and_then(|_| out.flush()).is_err() { break; }
-        }
-        let _ = done_tx.send(());
-    });
-    let mut writer = FrameWriter { tx: frame_tx, buf: Vec::new() };
     let seed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
     let recorder = ScoreRecorder::from_ssh_env();
-    let result = run(&mut writer, rx, seed, recorder.as_ref(), interactive);
-    drop(writer);
-    // A blocked output thread cannot prolong the session indefinitely.
-    let _ = done_rx.recv_timeout(Duration::from_secs(2));
-    result
+    crate::terminal::run_with_io(|out, input, interactive|
+        run(out, input, seed, recorder.as_ref(), interactive))
 }
 
 #[cfg(test)]
@@ -601,7 +555,7 @@ mod tests {
             if occupied==1 || occupied==2 {
                 assert_eq!(added,7);
             } else {
-                assert!((3..=4).contains(&added));
+                assert!((2..=4).contains(&added));
             }
         }
     }

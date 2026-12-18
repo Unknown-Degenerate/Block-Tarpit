@@ -1,93 +1,90 @@
 # Quad-clear garbage formations
 
-Nine columns; # is a garbage block, . is empty. Rows are shown in their final top-to-bottom order. These are original formations created for Block-Tarpit.
+Nine columns; # is a garbage block, . is empty. Rows are shown in their final top-to-bottom order. These original designs use open gaps and low block density to provide a more readable puzzle rather than nearly solid garbage walls. All columns are supported by the bottom row.
 
-## 1. Split wells
+## 1. Scattered islands
 
 ```text
-##..##.##
-##.#.#.##
-###..####
+.#...#...
+.##.##.#.
 ```
 
-## 2. Staircase
+## 2. Broken stair
 
 ```text
-.######..
-#.######.
-##.######
+#........
+##....#..
+###..##..
 ```
 
-## 3. Opposing shelves
+## 3. Offset mesas
 
 ```text
-####...##
-##...####
-.######.#
+......#..
+...##.#..
+..###.##.
 ```
 
-## 4. Central channel
+## 4. Forked escarpment
 
 ```text
-###..####
-##..##.##
-####..###
-###.#####
-```
-
-## 5. Twin shafts
-
-```text
-#.###.#.#
-#.###.#.#
-#.#####.#
-```
-
-## 6. Broken ridge
-
-```text
-.#.#.#.##
-###.###.#
-##.##.###
-###.#####
-```
-
-## 7. Offset steps
-
-```text
-..#######
-#..######
-###..####
-###.#####
-```
-
-## 8. Alternating notches
-
-```text
-####.#.##
-##.####.#
+..#......
+.##......
+.###...#.
 ####.#.##
 ```
 
-## 9. Wide valley
+## 5. Double steps
 
 ```text
-##.....##
-###...###
-####.####
-####.####
+.#.......
+.##......
+.###.#...
+.###.##.#
 ```
 
-## 10. Tall asymmetric ridge
+## 6. Central spire
 
 ```text
-##.......
-###......
-##.....##
-###...###
-###..####
-###.#####
-###.#####
+....#....
+...##....
+..###..#.
+#.####.#.
+```
+
+## 7. Hill and island
+
+```text
+.#.......
+###....#.
+####..##.
+```
+
+## 8. Offset pocket
+
+```text
+.....#...
+.##..##..
+.##.###.#
+```
+
+## 9. Zigzag shore
+
+```text
+...#.#..#
+#.##.##.#
+```
+
+## 10. Stepped tower
+
+```text
+.......#.
+.......#.
+.......##
+......###
+......###
+...#..###
+#.###.###
 ```
 
 Formation 10 is eligible only when the receiver has exactly one or two nonempty settled rows at delivery time.

@@ -1,7 +1,8 @@
 # Fail2Play
 
 An isolated SSH arcade honeypot with daily game rotation. The first installed
-game is Block-Tarpit, an original terminal falling-block puzzle.
+games are Block-Tarpit, an original terminal falling-block puzzle, and
+Rogue Access, an original procedural dungeon game.
 A decoy banner presents the puzzle as an interactive shell-access challenge.
 No performance, password, session argument, or command can grant shell access.
 
@@ -13,16 +14,17 @@ game stays unchanged across midnight. The compiled allowlist rejects unknown
 or duplicate IDs. The schedule is embedded during the build; editing it
 requires rebuilding once, not restarting the service each day.
 
-Only `block-tarpit` is currently installed. The router is operational in
-design, but the live rotation is a one-game cycle until a second adapter is
-merged. See [the implementation roadmap](docs/ROADMAP.md) for the planned
+The v0.7.0 preview registers `block-tarpit` and `rogue-access`, alternating on
+UTC dates. Use `cargo run -- --today` to print the active title, or
+`cargo run -- --game rogue-access` for a local test. The SSH wrapper ignores
+all remote command arguments, so a client cannot select a different title. See [the implementation roadmap](docs/ROADMAP.md) for the planned
 titles, release gates, and dedicated branches.
 
 ## Run locally
 
 ```sh
 cargo test
-cargo run --release
+cargo run --release -- --game block-tarpit
 ```
 
 The original 9 × 16 well uses only the seven mathematical tetrominoes (I, J, L, O, S, T, Z).
@@ -42,6 +44,29 @@ and closes the decoy session; it does not grant a real shell. There is no fixed
 gameplay deadline: play also ends on overflow, disconnect, explicit exit, or
 failure to consume output. The bounded input and output queues prevent
 unbounded buffering. Input is rate-limited and gravity is independent of input.
+
+## Rogue Access — original dungeon challenge
+
+Navigate a small, procedurally generated dungeon and descend through five
+floors to recover its fictional archive. Every floor is connected by a
+guaranteed room-and-corridor backbone. Discover rooms, collect data tokens,
+defeat sentinels, manage food and recover health. No external engine or
+commercial assets are used. The game is turn-based and has no fixed deadline;
+quit/disconnect normally at any point. Completing the archive closes the
+decoy session and cannot authorize actual access.
+
+| Key | Action |
+| --- | --- |
+| H J K L / W A S D | Cardinal movement |
+| Y U B N | Diagonal movement |
+| . | Wait |
+| > | Descend, while standing on stairs |
+| Q | Quit |
+
+Tokens award 10 points, sentinel defeats 20, completed depths 100, and
+recovering the archive 500. The score is derived from events. Rogue Access
+has an independent leaderboard recording maximum score, corresponding depth,
+duration and outcome; no source IP is shown in the game.
 
 ## Isolated container
 
@@ -104,8 +129,8 @@ Ordinary garbage rows contain one randomly positioned empty cell. A four-line
 clear instead sends one of ten original fixed formations, inspired by the
 idea of rotating two-player starting layouts described on
 [TetrisWiki](https://tetris.wiki/Tetris_Plus); none of those game levels are
-copied. [Preview all ten formations](docs/GARBAGE-FORMATIONS.md). The first nine formations use 3–4 rows; formation 10 is a taller
-seven-row ridge. Formation 10 is eligible **only** when exactly one or two
+copied. [Preview all ten formations](docs/GARBAGE-FORMATIONS.md). The first nine formations use 2–4 rows with sparse, supported columns and open
+channels; formation 10 is a taller seven-row stepped tower. Formation 10 is eligible **only** when exactly one or two
 settled rows in the receiving pit contain pieces. An empty pit, or a pit
 with three or more occupied rows, receives only formations 1–9. Selection
 is randomized and occurs on the actual receiving board after ordinary
@@ -148,7 +173,10 @@ piece. Events earned during an active duel award double those values. One databa
 the duration of that same run. Ties prefer the longer duration. Checkpoints
 are attempted every 30 seconds and on normal completion or output failure.
 
-`./highscores.sh` shows the top 100 records to the operator. IPs are never
+`./highscores.sh` shows the top 100 records **per game** to the operator.
+Use `./highscores.sh rogue-access` or `./highscores.sh block-tarpit` to filter.
+The startup schema adds a separate game_high_score table without modifying the
+legacy high_score table. IPs are never
 displayed to remote players. The database retains the top 10,000 IP records
 to bound storage; it survives container recreation unless its named volume is
 deleted. Abrupt kills can lose the most recent checkpoint; proxies or NAT may
