@@ -19,7 +19,17 @@ class FormationsTest(unittest.TestCase):
                 self.assertIn("0", row)
                 self.assertIn("1", row)
         self.assertGreater(len(rows[9]), max(map(len,rows[:9])))
-        self.assertTrue(all(3 <= len(f) <= 4 for f in rows[:9]))
+        self.assertTrue(all(2 <= len(f) <= 4 for f in rows[:9]))
+
+    def test_sparse_supported_columns(self):
+        forms = re.findall(r"&\[((?:0b[01]+,\s*)*0b[01]+)\]", GARBAGE)
+        for formation in forms:
+            rows = re.findall(r"0b([01]+)", formation)
+            self.assertLessEqual(sum(r.count("1") for r in rows), len(rows)*9*0.60)
+            for upper, lower in zip(rows, rows[1:]):
+                for cell, support in zip(upper, lower):
+                    if cell == "1":
+                        self.assertEqual(support, "1", "floating garbage column")
 
     def test_selection_is_receiver_local_and_special_case_exact(self):
         self.assertIn("(1..=2).contains(&occupied)", GARBAGE)

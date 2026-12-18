@@ -46,13 +46,15 @@ mod tests {
     #[test]
     fn current_catalog_validated() {
         let games=parse_schedule(include_str!("../rotation.conf")).unwrap();
-        assert_eq!(games, vec![GameId::BlockTarpit]);
-        assert_eq!(games[0].id(), "block-tarpit");
-        assert_eq!(select_daily(&games, u64::MAX), Some(GameId::BlockTarpit));
+        assert!(games.iter().all(|g| GameId::from_id(g.id())==Some(*g)));
+        let roster=parse_schedule("block-tarpit\nrogue-access").unwrap();
+        assert_eq!(select_daily(&roster,DAY-1),Some(GameId::BlockTarpit));
+        assert_eq!(select_daily(&roster,DAY),Some(GameId::RogueAccess));
+        assert_eq!(select_daily(&roster,2*DAY),Some(GameId::BlockTarpit));
     }
     #[test]
     fn rejects_unknown_and_duplicate_ids() {
-        for schedule in ["", "#comment", "rogue-access", "block-tarpit\nblock-tarpit",
+        for schedule in ["", "#comment", "uninstalled-game", "block-tarpit\nblock-tarpit",
                          "block-tarpit\n/bin/sh", "block-tarpit; echo X"] {
             assert!(parse_schedule(schedule).is_err());
         }

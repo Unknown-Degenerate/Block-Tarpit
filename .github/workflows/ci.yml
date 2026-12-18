@@ -8,6 +8,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
       - run: python3 tests/test_scores.py
+      - run: python3 tests/test_game_scores.py
       - run: sh tests/test_cpu_quota.sh
       - run: python3 tests/test_pty.py
       - run: python3 tests/test_shapes.py
@@ -16,11 +17,16 @@ jobs:
       - run: python3 tests/test_rotation.py
       - run: cargo build --release
   container:
+    strategy:
+      matrix:
+        game: [block-tarpit, rogue-access]
     env:
       TARPIT_CPU_LIMIT: "0.50"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # A test-only roster exercises each real SSH game independently of UTC date.
+      - run: printf '%s\n' "${{ matrix.game }}" > rotation.conf
       - run: docker compose up -d --build
       - name: Verify a remote command cannot become a real shell
         run: |
@@ -33,8 +39,20 @@ jobs:
           grep -F 'Interactive verification required' result.txt
           grep -F 'ACCESS DENIED' result.txt
           if grep -F 'REAL_SHELL_MARKER' result.txt; then exit 1; fi
-          docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 'SELECT COUNT(*) FROM high_score;' | grep -E '^[1-9][0-9]*$'
-      - run: python3 tests/test_duel_ssh.py
+          if [ "${{ matrix.game }}" = block-tarpit ]; then
+            docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 'SELECT COUNT(*) FROM high_score;' | grep -E '^[1-9][0-9]*$'
+          else
+            grep -F 'ROGUE ACCESS' result.txt
+            docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='rogue-access';" | grep -E '^[1-9][0-9]*$'
+          fi
+      - if: matrix.game == 'block-tarpit'
+        run: python3 tests/test_duel_ssh.py
+      - if: matrix.game == 'rogue-access'
+        name: Verify turn-based input and a clean exit
+        run: |
+          printf '.q' | timeout 15 ssh -T -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PreferredAuthentications=none -o BatchMode=yes visitor@127.0.0.1 > rogue.txt
+          grep -F 'TURNS 1' rogue.txt
+          grep -F 'ACCESS DENIED' rogue.txt
       - if: always()
         run: docker compose logs
       - if: always()

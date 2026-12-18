@@ -68,6 +68,12 @@ class TerminalInputTest(unittest.TestCase):
             os.close(master)
             os.close(slave)
 
+    def test_remote_arguments_are_not_forwarded_to_dispatcher(self):
+        self.mock.write_text("#!/usr/bin/env python3\nimport sys\nprint('ARGS:',sys.argv[1:])\n")
+        proc=subprocess.run([str(self.wrapper),"-c","--game","rogue-access"],
+                            input=b"",capture_output=True,timeout=3,check=True)
+        self.assertIn(b"ARGS: []",proc.stdout)
+
     def test_non_pty_script_input_still_works(self):
         proc = subprocess.run([str(self.wrapper)], input=b"x\n",
                               capture_output=True, timeout=3, check=True)

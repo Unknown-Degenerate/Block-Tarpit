@@ -42,7 +42,7 @@ attacks, or forced persistence. Use only on an authorized network.
 | Order | Game | Dedicated branch | Design/source |
 | --- | --- | --- | --- |
 | 0 | Block-Tarpit | games/block-tarpit | Existing original 9×16 falling-block puzzle + duels |
-| 1 | Rogue Access | games/rogue-access | Licensed Rogue source (verify exact revision and notices); private procedural dungeon |
+| 1 | Rogue Access | games/rogue-access | Original procedural dungeon engine; no imported source |
 | 2 | The Counter | games/the-counter | Original shared crate-pushing room, original levels |
 | 3 | The Depths | games/the-depths | Original compact shared roguelike with an independent engine |
 | 4 | NetHack | games/nethack | Official licensed upstream, isolated terminal adapter |
@@ -57,11 +57,11 @@ Names are working titles; any third-party game is included by its licensed
 upstream distribution, not represented as our own engine. No commercial
 game binaries or assets are shipped.
 
-## Milestone 1 — Rogue Access and score adapter
+## Milestone 1 — Rogue Access and score adapter (v0.7.0 preview)
 
-- First independent game branch. Evaluate the license and maintenance of the
-  exact [Rogue source distribution](https://github.com/Davidslv/rogue) before
-  importing; otherwise implement an original procedural roguelike.
+- Implemented on the first independent game branch as an original Rust
+  procedural roguelike rather than importing Rogue. Five depths, connected
+  variable rooms, hunger, enemies, items and an archive goal.
 - Per-session save directory, restricted terminal size/inputs, process and
   output limits. Disable shell escapes, debug commands, editor invocation,
   and all unsupported process-launch features. Deny access to other sessions,
@@ -72,8 +72,9 @@ game binaries or assets are shipped.
   intact and provide a tested database migration. Compare scores only within
   the same game. Pseudonyms may be public within a game; source IP records
   remain operator-only, with bounded retention.
-- Add Rogue Access to the compiled allowlist and rotation only after tests.
-  At this point actual alternation between two real games becomes possible.
+- Added to the two-title preview schedule. Offline schema/registry regression
+  checks pass; Rust compilation and live SSH tests remain gates before merging
+  this preview into stable main. CI contains per-title SSH jobs.
 
 ## Milestone 2 — The Counter
 
@@ -145,5 +146,6 @@ Build an original shared roguelike on `games/the-depths`:
 The eventual roster rotates every UTC day in its configured list order,
 not necessarily a fixed week. With eleven merged games the cycle is eleven
 days. Schedule changes are intentionally explicit builds, not live
-downloads. Main currently has only one installed game, so the dispatcher
-selects Block-Tarpit every day until a second adapter is merged.
+downloads. Stable main retains the one-game cycle until the v0.7.0 preview passes its
+release gates. The preview enables Block-Tarpit and Rogue Access on alternating
+UTC dates.

@@ -5,27 +5,26 @@ use super::WIDTH;
 pub const FULL_ROW: u16 = (1 << WIDTH) - 1;
 
 pub const FORMATIONS: [&[u16]; 10] = [
-    // Split wells
-    &[0b110011011, 0b110101011, 0b111001111],
-    // Staircase
-    &[0b011111100, 0b101111110, 0b110111111],
-    // Opposing shelves
-    &[0b111100011, 0b110001111, 0b011111101],
-    // Central channel
-    &[0b111001111, 0b110011011, 0b111100111, 0b111011111],
-    // Twin shafts
-    &[0b101110101, 0b101110101, 0b101111101],
-    // Broken ridge
-    &[0b010101011, 0b111011101, 0b110110111, 0b111011111],
-    // Offset steps
-    &[0b001111111, 0b100111111, 0b111001111, 0b111011111],
-    // Alternating notches
-    &[0b111101011, 0b110111101, 0b111101011],
-    // Wide valley
-    &[0b110000011, 0b111000111, 0b111101111, 0b111101111],
-    // Tall asymmetric ridge: sparse opponents only.
-    &[0b110000000, 0b111000000, 0b110000011, 0b111000111,
-      0b111001111, 0b111011111, 0b111011111],
+    // Scattered islands.
+    &[0b010001000, 0b011011010],
+    // Broken stair.
+    &[0b100000000, 0b110000100, 0b111001100],
+    // Offset mesas.
+    &[0b000000100, 0b000110100, 0b001110110],
+    // Forked escarpment.
+    &[0b001000000, 0b011000000, 0b011100010, 0b111101011],
+    // Double steps.
+    &[0b010000000, 0b011000000, 0b011101000, 0b011101101],
+    // Central spire.
+    &[0b000010000, 0b000110000, 0b001110010, 0b101111010],
+    // Hill and island.
+    &[0b010000000, 0b111000010, 0b111100110],
+    // Offset pocket.
+    &[0b000001000, 0b011001100, 0b011011101],
+    // Zigzag shore.
+    &[0b000101001, 0b101101101],
+    // Stepped tower — sparse opponents only.
+    &[0b000000010, 0b000000010, 0b000000011, 0b000000111, 0b000000111, 0b000100111, 0b101110111],
 ];
 
 /// Formation 10 is eligible only when exactly one or two settled rows
@@ -56,6 +55,11 @@ mod tests {
             assert!(!formation.is_empty());
             for &row in formation {
                 assert!(row > 0 && row < FULL_ROW);
+            }
+            let blocks: u32 = formation.iter().map(|row| row.count_ones()).sum();
+            assert!(blocks as usize * 5 <= formation.len() * WIDTH * 3);
+            for pair in formation.windows(2) {
+                assert_eq!(pair[0] & !pair[1], 0, "unsupported upper cell");
             }
         }
     }
