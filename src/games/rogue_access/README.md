@@ -101,6 +101,15 @@ using SSH arguments. See the [shared keypress contract](../../../README.md#manda
 
 These features exist in the source. They are not all verified by live play.
 
+## Tests passed
+
+- [x] Offline source-contract and database checks.
+- [x] Rust compilation and unit tests, including the existing seeded
+  connectivity, quadrant variation, spawn uniqueness, sector progression,
+  boss seals, attack telegraphs, inventory, offerings and keypad-alias tests
+  (operator report, 2026-12-18).
+- [x] Live SSH immediate keypress tests (operator report, 2026-12-18).
+
 ## Still to test
 
 Start with the automated checks from the repository root:
@@ -114,9 +123,6 @@ python3 tests/test_live_keypress.py
 python3 tests/test_live_keypress.py --ssh rogue-access
 ```
 
-- [ ] Run the existing Rust unit tests: seeded connectivity, quadrant variation,
-  spawn uniqueness, sector progression, boss seals, attack telegraphs,
-  inventory, offerings and keypad aliases.
 - [ ] Play several seeded runs: check that stairs vary, all sectors are
   reachable, and the final sector of each depth requires defeating its Warden.
 - [ ] Finish a complete 13-sector run and verify archive completion, score
@@ -127,14 +133,16 @@ python3 tests/test_live_keypress.py --ssh rogue-access
   damage reduction and rejected offerings.
 - [ ] Check ranged combat and Warden attacks, tactical movement and resource
   balance across multiple runs.
-- [ ] Verify one-key movement, diagonals (including keypad with Num Lock),
-  menu interaction and quit without Enter in direct and SSH terminals.
+- [ ] Run the compiled direct-terminal PTY regression (not separately
+  reported). Exercise diagonals (including keypad with Num Lock), menus,
+  and quit across different direct and SSH terminals.
 - [ ] Test independent concurrent Rogue Access sessions, disconnection,
   output backpressure, score checkpoints, and the persisted result.
 - [ ] Verify that completion never grants an OS shell.
 
-Offline source-contract and database tests have passed. Rust compilation,
-live PTY/SSH tests and end-to-end gameplay still require validation.
+The operator reported successful Rust and live SSH keypress tests.
+Detailed logs have not been supplied; direct-terminal PTY results and
+full end-to-end gameplay remain to be validated.
 
 ## Still to implement / refine
 

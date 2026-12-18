@@ -30,7 +30,7 @@ attacks, or forced persistence. Use only on an authorized network.
 - Initially only Block-Tarpit is enabled. Unit tests exercise a synthetic
   three-slot rotation independently of the production roster.
 - Preserve the existing falling-block score database and matchmaking; use the
-  original ten garbage patterns. Formation 10 requires one or two occupied
+  [original ten garbage patterns](../src/games/block_tarpit/README.md#quad-clear-garbage-formations). Formation 10 requires one or two occupied
   settled rows. Multiplayer garbage attacks are called **ADH-D-DoS**,
   "a denial of service aimed at the other well." This name refers only to an
   in-game attack; it never generates network traffic or attacks resources.
@@ -75,8 +75,11 @@ game binaries or assets are shipped.
   the same game. Pseudonyms may be public within a game; source IP records
   remain operator-only, with bounded retention.
 - Added to the two-title preview schedule. Offline schema/registry regression
-  checks pass; Rust compilation and live SSH tests remain gates before merging
-  this preview into stable main. CI contains per-title SSH jobs.
+  checks pass. On 2026-12-18, the operator reported passing Rust compilation,
+  unit tests and live SSH keypress tests for both titles. Direct-terminal
+  PTY results, full gameplay, concurrency and resource/isolation checks
+  remain release gates before merging this preview into stable main.
+  CI contains per-title SSH jobs.
 
 ## Milestone 2 — The Counter
 

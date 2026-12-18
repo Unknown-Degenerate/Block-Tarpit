@@ -84,6 +84,8 @@ frames. No external game graphics, fonts, or artwork are used.
 
 Gravity advances every 850 ms, and action redraws are rate-limited to 150 ms.
 Keys: A/D move, W rotates, S drops one step, X drops a piece. No Enter is required.
+See the [Block-Tarpit README](src/games/block_tarpit/README.md) for controls,
+scoring, multiplayer and all ten garbage diagrams.
 The login message says "2000 lines for release". Reaching that goal completes
 and closes the decoy session; it does not grant a real shell. There is no fixed
 gameplay deadline: play also ends on overflow, disconnect, explicit exit, or
@@ -176,7 +178,7 @@ Ordinary garbage rows contain one randomly positioned empty cell. A four-line
 clear instead sends one of ten original fixed formations, inspired by the
 idea of rotating two-player starting layouts described on
 [TetrisWiki](https://tetris.wiki/Tetris_Plus); none of those game levels are
-copied. [Preview all ten formations](docs/GARBAGE-FORMATIONS.md). The first nine formations use 2–4 rows with sparse, supported columns and open
+copied. [Preview all ten formations](src/games/block_tarpit/README.md#quad-clear-garbage-formations). The first nine formations use 2–4 rows with sparse, supported columns and open
 channels; formation 10 is a taller seven-row stepped tower. Formation 10 is eligible **only** when exactly one or two
 settled rows in the receiving pit contain pieces. An empty pit, or a pit
 with three or more occupied rows, receives only formations 1–9. Selection
@@ -272,23 +274,28 @@ Stable main remains at v0.6.1 until the preview passes its release gates.
   wrapper tests.
 - [x] CPU-quota formatting tested with a simulated 22-CPU host in the C
   locale. Portuguese-locale coverage requires that locale to be installed.
-- [ ] Build the Rust executable and run all Rust unit tests.
-- [ ] Run the real-PTY and real-SSH single-key regression tests for both games.
-  Check held keys, latency, terminal sizes, keypad input and common SSH clients.
+- [x] Rust compilation and unit tests passed (operator report, 2026-12-18).
+- [x] Live SSH single-key tests passed for both games (operator report,
+  2026-12-18).
+- [ ] Run the compiled direct-terminal PTY regression test for both games
+  (not separately reported). Check held keys, latency, terminal sizes,
+  keypad input and common SSH clients.
 - [ ] Exercise death, completion, Q, Ctrl-C, EOF, abrupt disconnect, terminal
   restoration, input floods and a slow/non-reading client.
 - [ ] Verify actual UTC midnight rollover and that ongoing sessions retain
   their original game. Check live score persistence across restarts.
 - [ ] Play Block-Tarpit with two, three and four simultaneous sessions;
   check pairing, garbage, score multipliers, top-outs and stale-session cleanup.
+  See the [Block-Tarpit validation checklist](src/games/block_tarpit/README.md#validation-status--v072-preview).
 - [ ] Complete the [Rogue Access gameplay test checklist](src/games/rogue_access/README.md#still-to-test).
 - [ ] Stress-test collective CPU, memory and PID ceilings and session isolation.
   Validate SSH routing in an authorized lab, including key-only management
   access, decoy separation, and refusal of shell commands and forwarding.
 
-The checked items are offline tests, not proof of live SSH or production
-hardening. CI defines the Rust and per-game container checks, but a successful
-live run has not yet been recorded for this preview here.
+Offline regressions passed in the development workspace. The additional Rust
+and live SSH keypress passes were reported by the operator on 2026-12-18;
+their detailed logs were not supplied. These results do not establish
+production hardening or completion of the remaining release gates.
 
 ### Implementation queue
 
