@@ -45,28 +45,30 @@ gameplay deadline: play also ends on overflow, disconnect, explicit exit, or
 failure to consume output. The bounded input and output queues prevent
 unbounded buffering. Input is rate-limited and gravity is independent of input.
 
-## Rogue Access — original dungeon challenge
+## Rogue Access — Tactical Expedition
 
-Navigate a small, procedurally generated dungeon and descend through five
-floors to recover its fictional archive. Every floor is connected by a
-guaranteed room-and-corridor backbone. Discover rooms, collect data tokens,
-defeat sentinels, manage food and recover health. No external engine or
-commercial assets are used. The game is turn-based and has no fixed deadline;
-quit/disconnect normally at any point. Completing the archive closes the
-decoy session and cannot authorize actual access.
+Explore 13 procedural sectors across five depths. Entry and stairs vary
+between rooms, and randomized room connections provide different routes.
+Beat a Warden in each depth's final sector, avoid ranged sentinels and
+telegraphed attacks, manage food, and carry a limited inventory. Equipment
+changes damage, defense and resource costs. Collect defeated enemies'
+remains to offer at altars for healing, tempering or a ward.
 
 | Key | Action |
 | --- | --- |
 | H J K L / W A S D | Cardinal movement |
 | Y U B N | Diagonal movement |
 | . | Wait |
-| > | Descend, while standing on stairs |
+| > | Descend while on unlocked stairs |
+| G | Pick up loot |
+| I | Open inventory; select a slot to use / equip |
+| X (inventory) | Toggle drop mode |
+| V (altar) | Choose an offering |
 | Q | Quit |
 
-Tokens award 10 points, sentinel defeats 20, completed depths 100, and
-recovering the archive 500. The score is derived from events. Rogue Access
-has an independent leaderboard recording maximum score, corresponding depth,
-duration and outcome; no source IP is shown in the game.
+See [Rogue Access's expedition rules](docs/ROGUE-ACCESS.md) for gear, scoring
+and progression. Completing the fictional archive closes the decoy session;
+it cannot grant actual system access. The existing leaderboard is preserved.
 
 ## Isolated container
 

@@ -57,11 +57,12 @@ Names are working titles; any third-party game is included by its licensed
 upstream distribution, not represented as our own engine. No commercial
 game binaries or assets are shipped.
 
-## Milestone 1 — Rogue Access and score adapter (v0.7.0 preview)
+## Milestone 1 — Rogue Access and score adapter (v0.7.1 preview)
 
 - Implemented on the first independent game branch as an original Rust
-  procedural roguelike rather than importing Rogue. Five depths, connected
-  variable rooms, hunger, enemies, items and an archive goal.
+  procedural roguelike rather than importing Rogue. Five depths, 13 sectors,
+  randomized room connectivity and stairs, fog, inventory, equipment, enemy
+  roles, Wardens and corpse offerings. See [expedition rules](ROGUE-ACCESS.md).
 - Per-session save directory, restricted terminal size/inputs, process and
   output limits. Disable shell escapes, debug commands, editor invocation,
   and all unsupported process-launch features. Deny access to other sessions,
@@ -146,6 +147,6 @@ Build an original shared roguelike on `games/the-depths`:
 The eventual roster rotates every UTC day in its configured list order,
 not necessarily a fixed week. With eleven merged games the cycle is eleven
 days. Schedule changes are intentionally explicit builds, not live
-downloads. Stable main retains the one-game cycle until the v0.7.0 preview passes its
+downloads. Stable main retains the one-game cycle until the v0.7.1 preview passes its
 release gates. The preview enables Block-Tarpit and Rogue Access on alternating
 UTC dates.
