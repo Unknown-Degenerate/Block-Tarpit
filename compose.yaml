@@ -2,14 +2,22 @@ services:
   block-tarpit:
     build: .
     ports:
-      - "127.0.0.1:2222:2222"
+      - "${TARPIT_BIND_ADDRESS:-127.0.0.1}:${TARPIT_HOST_PORT:-2222}:2222"
     read_only: true
     tmpfs:
       - /run:size=16m,mode=0755
       - /tmp:size=8m,mode=1777
+    volumes:
+      - high-scores:/data
     security_opt:
       - no-new-privileges:true
     pids_limit: 64
     mem_limit: 128m
-    cpus: 0.5
+    cpus: "${TARPIT_CPU_LIMIT:-0.10}"
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "2"
     restart: unless-stopped
+volumes:
+  high-scores:

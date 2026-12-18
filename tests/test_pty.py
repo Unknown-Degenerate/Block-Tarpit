@@ -1,0 +1,77 @@
+"""Exercise the production terminal wrapper against a test program using a real PTY."""
+import os
+import pathlib
+import pty
+import select
+import subprocess
+import tempfile
+import termios
+import time
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+class TerminalInputTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        directory = pathlib.Path(self.temp.name)
+        self.mock = directory / "mock_game"
+        self.mock.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os\n"
+            "print('READY', flush=True)\n"
+            "data = os.read(0, 1)\n"
+            "print('KEY:' + data.decode('ascii'), flush=True)\n"
+        )
+        self.mock.chmod(0o755)
+        self.wrapper = directory / "session.sh"
+        # Only replace the fixed game path; the terminal setup under test is unchanged.
+        wrapper = (ROOT / "session.sh").read_text().replace(
+            "/usr/local/bin/block-tarpit", str(self.mock)
+        )
+        self.wrapper.write_text(wrapper)
+        self.wrapper.chmod(0o755)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_key_without_enter_and_restores_terminal(self):
+        master, slave = pty.openpty()
+        before = termios.tcgetattr(slave)
+        proc = subprocess.Popen(
+            [str(self.wrapper)], stdin=slave, stdout=slave, stderr=slave
+        )
+        received = bytearray()
+        try:
+            def read_until(marker):
+                limit = time.monotonic() + 3
+                while marker not in received:
+                    remaining = limit - time.monotonic()
+                    self.assertGreater(remaining, 0, received.decode(errors="replace"))
+                    ready, _, _ = select.select([master], [], [], remaining)
+                    self.assertTrue(ready, received.decode(errors="replace"))
+                    received.extend(os.read(master, 4096))
+
+            read_until(b"READY")
+            attrs = termios.tcgetattr(slave)
+            self.assertFalse(attrs[3] & termios.ICANON)
+            self.assertFalse(attrs[3] & termios.ECHO)
+            self.assertTrue(attrs[3] & termios.ISIG)
+            os.write(master, b"a")  # Deliberately no newline.
+            read_until(b"KEY:a")
+            self.assertEqual(proc.wait(timeout=3), 0)
+            self.assertEqual(termios.tcgetattr(slave), before)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            os.close(master)
+            os.close(slave)
+
+    def test_non_pty_script_input_still_works(self):
+        proc = subprocess.run([str(self.wrapper)], input=b"x\n",
+                              capture_output=True, timeout=3, check=True)
+        self.assertIn(b"KEY:x", proc.stdout)
+
+if __name__ == "__main__":
+    unittest.main()

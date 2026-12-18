@@ -7,8 +7,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
+      - run: python3 tests/test_scores.py
+      - run: sh tests/test_cpu_quota.sh
+      - run: python3 tests/test_pty.py
+      - run: python3 tests/test_shapes.py
+      - run: python3 tests/test_match_db.py
+      - run: python3 tests/test_garbage_formations.py
       - run: cargo build --release
   container:
+    env:
+      TARPIT_CPU_LIMIT: "0.50"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +32,8 @@ jobs:
           grep -F 'Interactive verification required' result.txt
           grep -F 'ACCESS DENIED' result.txt
           if grep -F 'REAL_SHELL_MARKER' result.txt; then exit 1; fi
+          docker compose exec -T block-tarpit sqlite3 /data/highscores.sqlite3 'SELECT COUNT(*) FROM high_score;' | grep -E '^[1-9][0-9]*$'
+      - run: python3 tests/test_duel_ssh.py
       - if: always()
         run: docker compose logs
       - if: always()
