@@ -6,6 +6,55 @@ Rogue Access, an original procedural dungeon game.
 A decoy banner presents the puzzle as an interactive shell-access challenge.
 No performance, password, session argument, or command can grant shell access.
 
+## Mandatory immediate keypress input
+
+**Every game must react to a single keypress without requiring Enter.**
+This applies to movement, combat, rotation, inventory, menu selections and
+quitting, whether playing locally or through an SSH PTY.
+
+The shared Rust implementation in [src/terminal.rs](src/terminal.rs) uses
+Unix termios to disable canonical (line-buffered) input and echo, sets
+`VMIN=1` and `VTIME=0`, and reads one byte at a time. Software flow control
+and terminal-generated interrupt signals are disabled so Ctrl-C can be handled
+as a normal quit action. [session.sh](session.sh) configures the SSH PTY too.
+Every built-in game uses the same terminal I/O layer, with bounded input
+and output queues and action rate limits.
+
+- Allocate a PTY with `ssh -tt -p 2222 visitor@127.0.0.1`.
+- Direct Cargo and interactive Docker launches configure their own PTY.
+  No manual `stty` command is required.
+- Held keys repeat according to the client's terminal keyboard-repeat settings;
+  SSH terminal input does not provide portable key-release events.
+- Q and Ctrl-C close the current game cleanly. Normal exits restore the
+  original terminal settings. If a local process is forcibly killed, run
+  `stty sane` if needed.
+- PTY setup failures are explicit errors, not a fallback to Enter-buffered
+  input. Scripted non-PTY byte streams still work. Native interactive
+  execution on non-Unix systems is not implemented; use an SSH client to
+  the Linux service.
+
+Test the common input contract locally:
+
+```sh
+cargo build --release
+python3 tests/test_live_keypress.py
+```
+
+This real-PTY test sends a single action byte to each game, checks that its
+state changes without a newline, then sends Ctrl-C and verifies terminal
+restoration. For the SSH equivalent, test the currently scheduled game:
+
+```sh
+cargo run --quiet -- --today
+python3 tests/test_live_keypress.py --ssh rogue-access
+# Use --ssh block-tarpit when Block-Tarpit is scheduled.
+```
+
+The SSH test targets the disposable localhost test service on port 2222.
+CI tests both games independently with temporary single-game schedules.
+**Passing both the direct and SSH keypress tests is a release gate for every
+new game.** Never introduce a line-oriented input loop.
+
 ## Daily game dispatcher
 
 `rotation.conf` lists the installed game IDs in selection order. At each UTC
@@ -14,7 +63,7 @@ game stays unchanged across midnight. The compiled allowlist rejects unknown
 or duplicate IDs. The schedule is embedded during the build; editing it
 requires rebuilding once, not restarting the service each day.
 
-The v0.7.0 preview registers `block-tarpit` and `rogue-access`, alternating on
+The v0.7.2 preview registers `block-tarpit` and `rogue-access`, alternating on
 UTC dates. Use `cargo run -- --today` to print the active title, or
 `cargo run -- --game rogue-access` for a local test. The SSH wrapper ignores
 all remote command arguments, so a client cannot select a different title. See [the implementation roadmap](docs/ROADMAP.md) for the planned
@@ -34,15 +83,7 @@ colored blocks and a stationary screen; scripted clients receive plain ASCII
 frames. No external game graphics, fonts, or artwork are used.
 
 Gravity advances every 850 ms, and action redraws are rate-limited to 150 ms.
-Keys: A/D move, W rotates, S drops one step, X drops a piece. All games accept individual keys without Enter: the shared executable
-automatically switches a Unix PTY into immediate keypress mode, including
-direct Docker or Cargo launches. Connect interactively with
-`ssh -tt -p 2222 visitor@127.0.0.1`. Q and Ctrl-C close the game cleanly.
-Scripted streams remain supported, but a client must allocate a PTY for
-interactive single-key input. A failed PTY setup exits explicitly, rather
-than silently falling back to canonical input. On exit the original terminal
-settings are restored; after a forced kill of a local process, use `stty sane`
-if necessary.
+Keys: A/D move, W rotates, S drops one step, X drops a piece. No Enter is required.
 The login message says "2000 lines for release". Reaching that goal completes
 and closes the decoy session; it does not grant a real shell. There is no fixed
 gameplay deadline: play also ends on overflow, disconnect, explicit exit, or
@@ -70,7 +111,7 @@ remains to offer at altars for healing, tempering or a ward.
 | V (altar) | Choose an offering |
 | Q | Quit |
 
-See [Rogue Access's expedition rules](docs/ROGUE-ACCESS.md) for gear, scoring
+See [Rogue Access's expedition rules](src/games/rogue_access/README.md) for gear, scoring
 and progression. Completing the fictional archive closes the decoy session;
 it cannot grant actual system access. The existing leaderboard is preserved.
 
@@ -78,7 +119,7 @@ it cannot grant actual system access. The existing leaderboard is preserved.
 
 ```sh
 ./start.sh
-ssh -t -p 2222 visitor@127.0.0.1
+ssh -tt -p 2222 visitor@127.0.0.1
 ./highscores.sh
 docker compose logs -f
 docker compose down
@@ -112,7 +153,7 @@ connection events to Docker. Passwords are not recorded.
 Start the container, then open two independent interactive SSH sessions:
 
 ```sh
-ssh -t -p 2222 visitor@127.0.0.1
+ssh -tt -p 2222 visitor@127.0.0.1
 ```
 
 When two unpaired sessions are present, they are paired automatically. Both
@@ -218,9 +259,53 @@ Then apply the update, optionally rename the checkout directory, and run
 generates a new decoy host key: verify the new fingerprint independently.
 The preserved `block-tarpit` branch contains the old standalone project.
 
-## Validation
+## Development status and unfinished work
 
-CI builds the Rust engine, runs its unit tests, starts the isolated SSH
-container, and asserts that a remote command only enters the puzzle instead
-of executing a shell. It checks that a high-score row was persisted.
-This prototype has not been established as a hardened production honeypot.
+The v0.7.2 preview contains the daily dispatcher, Block-Tarpit (including
+ADH-D-DoS duels), Rogue Access, and the shared keypress implementation.
+Stable main remains at v0.6.1 until the preview passes its release gates.
+
+### Validation checklist
+
+- [x] Offline score-schema compatibility, matchmaking SQL, game registration,
+  rotation, shape/garbage rules, Rogue Access source-contract checks and PTY
+  wrapper tests.
+- [x] CPU-quota formatting tested with a simulated 22-CPU host in the C
+  locale. Portuguese-locale coverage requires that locale to be installed.
+- [ ] Build the Rust executable and run all Rust unit tests.
+- [ ] Run the real-PTY and real-SSH single-key regression tests for both games.
+  Check held keys, latency, terminal sizes, keypad input and common SSH clients.
+- [ ] Exercise death, completion, Q, Ctrl-C, EOF, abrupt disconnect, terminal
+  restoration, input floods and a slow/non-reading client.
+- [ ] Verify actual UTC midnight rollover and that ongoing sessions retain
+  their original game. Check live score persistence across restarts.
+- [ ] Play Block-Tarpit with two, three and four simultaneous sessions;
+  check pairing, garbage, score multipliers, top-outs and stale-session cleanup.
+- [ ] Complete the [Rogue Access gameplay test checklist](src/games/rogue_access/README.md#still-to-test).
+- [ ] Stress-test collective CPU, memory and PID ceilings and session isolation.
+  Validate SSH routing in an authorized lab, including key-only management
+  access, decoy separation, and refusal of shell commands and forwarding.
+
+The checked items are offline tests, not proof of live SSH or production
+hardening. CI defines the Rust and per-game container checks, but a successful
+live run has not yet been recorded for this preview here.
+
+### Implementation queue
+
+1. Resolve issues discovered during preview testing before merging to stable.
+2. **The Counter** — original shared crate-pushing puzzle, persistent board,
+   transactional moves and bounded resets.
+3. **The Depths** — original shared dungeon, hunger, pets, corpses, loot and
+   pseudonymous player listings.
+4. **NetHack** — licensed upstream integration with an isolated terminal adapter.
+5. **Packet Paddle**, **Brute Force Bricks**, **Packet Crossing** and
+   **Port Invaders** — original terminal arcade games.
+6. **Brogue CE** and **Angband** — licensed upstream integrations, subject
+   to terminal-backend, licensing and sandbox verification.
+
+Each new game is developed on its own `games/<id>` branch. New games remain
+out of the stable rotation until tested and reviewed. See the
+[implementation roadmap](docs/ROADMAP.md) for details. Rogue Access's optional
+future improvements are tracked separately in its own README.
+
+This prototype is not established as a hardened production honeypot.

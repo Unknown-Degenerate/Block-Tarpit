@@ -62,12 +62,13 @@ game binaries or assets are shipped.
 - Implemented on the first independent game branch as an original Rust
   procedural roguelike rather than importing Rogue. Five depths, 13 sectors,
   randomized room connectivity and stairs, fog, inventory, equipment, enemy
-  roles, Wardens and corpse offerings. See [expedition rules](ROGUE-ACCESS.md).
-- Per-session save directory, restricted terminal size/inputs, process and
-  output limits. Disable shell escapes, debug commands, editor invocation,
-  and all unsupported process-launch features. Deny access to other sessions,
-  sensitive files, host resources and the network. Isolate native games in a
-  separate least-privilege sandbox, not just by command filtering.
+  roles, Wardens and corpse offerings. See [expedition rules and test checklist](../src/games/rogue_access/README.md).
+- Rogue Access keeps each run in memory, with no persistent campaign save.
+  Shared input/output limits and per-game score records are implemented.
+  For future upstream games, isolate any required per-session save directories,
+  disable shell escapes, debug commands, editor invocation and unsupported
+  process-launch features. Deny access to other sessions, sensitive files,
+  host resources and the network with least-privilege sandboxing.
 - Add the common game session record (game ID, score/metric, elapsed duration,
   outcome) with a game-specific scoreboard. Leave legacy falling-block scores
   intact and provide a tested database migration. Compare scores only within
