@@ -13,6 +13,7 @@ jobs:
       - run: python3 tests/test_shapes.py
       - run: python3 tests/test_match_db.py
       - run: python3 tests/test_garbage_formations.py
+      - run: python3 tests/test_rotation.py
       - run: cargo build --release
   container:
     env:
@@ -32,7 +33,7 @@ jobs:
           grep -F 'Interactive verification required' result.txt
           grep -F 'ACCESS DENIED' result.txt
           if grep -F 'REAL_SHELL_MARKER' result.txt; then exit 1; fi
-          docker compose exec -T block-tarpit sqlite3 /data/highscores.sqlite3 'SELECT COUNT(*) FROM high_score;' | grep -E '^[1-9][0-9]*$'
+          docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 'SELECT COUNT(*) FROM high_score;' | grep -E '^[1-9][0-9]*$'
       - run: python3 tests/test_duel_ssh.py
       - if: always()
         run: docker compose logs

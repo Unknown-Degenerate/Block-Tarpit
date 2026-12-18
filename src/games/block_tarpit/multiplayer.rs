@@ -3,8 +3,8 @@
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use crate::{HEIGHT, WIDTH, GARBAGE_KIND};
-use crate::garbage::Attack;
+use super::{HEIGHT, WIDTH, GARBAGE_KIND};
+use super::garbage::Attack;
 
 const STALE_MS: i64 = 15_000;
 const INTRO_MS: i64 = 2_000;
@@ -80,7 +80,7 @@ impl MatchClient {
     fn connect_at(path: &Path, snapshot: &Snapshot, now: i64) -> rusqlite::Result<Self> {
         let mut conn = Connection::open(path)?;
         conn.busy_timeout(Duration::from_millis(200))?;
-        conn.execute_batch(include_str!("../match_schema.sql"))?;
+        conn.execute_batch(include_str!("../../../match_schema.sql"))?;
         conn.execute_batch("PRAGMA synchronous=NORMAL;")?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         clean(&tx, now)?;

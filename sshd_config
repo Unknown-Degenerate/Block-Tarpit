@@ -10,7 +10,7 @@ PermitEmptyPasswords yes
 KbdInteractiveAuthentication no
 PubkeyAuthentication no
 PermitTTY yes
-ForceCommand /usr/local/bin/tarpit-session
+ForceCommand /usr/local/bin/fail2play-session
 DisableForwarding yes
 AllowTcpForwarding no
 X11Forwarding no

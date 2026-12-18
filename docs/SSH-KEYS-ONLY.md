@@ -103,7 +103,7 @@ does not work. Keep the original SSH session until all tests pass. If anything
 fails, restore the backed-up configuration (and any edited drop-ins),
 validate it, and reload the correct service from that session or console.
 
-## 3. Route non-management ingress to Block-Tarpit
+## 3. Route non-management ingress to Fail2Play
 
 First run locally:
 
@@ -133,7 +133,7 @@ management path has been tested independently.
 | Ingress | Destination |
 | --- | --- |
 | Verified private management network/VPN | Real SSH, port 22, public keys only |
-| Authorized decoy-facing network / public test ingress | Block-Tarpit, port 2222 |
+| Authorized decoy-facing network / public test ingress | Fail2Play, port 2222 |
 
 This separates network destinations before SSH negotiation; it is NOT a
 rule that recognizes a key and transfers a rejected session. SSH authentication

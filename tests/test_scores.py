@@ -5,7 +5,7 @@ import sqlite3
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "src/main.rs").read_text()
+SOURCE = (ROOT / "src/games/block_tarpit/mod.rs").read_text()
 SQL = re.search(r'"(BEGIN IMMEDIATE; INSERT INTO high_score.*?COMMIT;)"', SOURCE).group(1)
 
 class RegistryTest(unittest.TestCase):

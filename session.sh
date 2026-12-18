@@ -11,10 +11,10 @@ if [ -t 0 ]; then
     if [ -n "$saved" ]; then
         trap 'stty "$saved" <&0 2>/dev/null || true' 0
         if stty -icanon -echo min 1 time 0 <&0; then
-            /usr/local/bin/block-tarpit
+            /usr/local/bin/fail2play
             exit $?
         fi
     fi
 fi
 
-exec /usr/local/bin/block-tarpit
+exec /usr/local/bin/fail2play

@@ -4,8 +4,8 @@ import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-GARBAGE = (ROOT / "src/garbage.rs").read_text()
-GAME = (ROOT / "src/main.rs").read_text()
+GARBAGE = (ROOT / "src/games/block_tarpit/garbage.rs").read_text()
+GAME = (ROOT / "src/games/block_tarpit/mod.rs").read_text()
 
 class FormationsTest(unittest.TestCase):
     def test_ten_distinct_valid_masks(self):

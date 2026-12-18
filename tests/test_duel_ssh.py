@@ -43,7 +43,7 @@ try:
     wait_for([b"ACCESS VERIFICATION"],[a])
     b=connect()
     wait_for([b"A new challenger has arrived",b"YOUR PIT",b"CHALLENGER PIT"],[a,b])
-    wait_for([b"DUEL ACTIVE // SCORE x2"],[a,b])
+    wait_for([b"DUEL ACTIVE // SCORE x2",b"ADH-D-DoS"],[a,b])
     b.stdin.write(b"q\n"); b.stdin.flush()
     b.wait(timeout=8)
     # Clear old frames before checking the remaining player transitions to solo.

@@ -1,0 +1,736 @@
+mod multiplayer;
+mod garbage;
+use self::garbage::{Attack, FORMATIONS, FULL_ROW};
+use self::multiplayer::{MatchClient, Rival, Snapshot};
+use std::io::{self, BufRead, IsTerminal, Write};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
+use std::net::IpAddr;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const WIDTH: usize = 9;
+const HEIGHT: usize = 16;
+const SAVE_INTERVAL: Duration = Duration::from_secs(30);
+const INPUT_INTERVAL: Duration = Duration::from_millis(20);
+const RENDER_INTERVAL: Duration = Duration::from_millis(150);
+const TICK: Duration = Duration::from_millis(850);
+const RELEASE_LINES: u64 = 2000;
+const SIDEBAR_WIDTH: usize = 25;
+const MATCH_INTERVAL: Duration = Duration::from_millis(250);
+const GARBAGE_KIND: u8 = 8;
+type Cell = (i32, i32);
+
+// Seven mathematical tetrominoes. The well, scoring, randomizer and
+// terminal presentation remain specific to this original falling-block game.
+const SHAPES: [[Cell; 4]; 7] = [
+    [(0,0),(1,0),(2,0),(3,0)], // I
+    [(0,0),(0,1),(1,1),(2,1)], // J
+    [(2,0),(0,1),(1,1),(2,1)], // L
+    [(0,0),(1,0),(0,1),(1,1)], // O
+    [(1,0),(2,0),(0,1),(1,1)], // S
+    [(1,0),(0,1),(1,1),(2,1)], // T
+    [(0,0),(1,0),(1,1),(2,1)], // Z
+];
+const SHAPE_NAMES: [char; 7] = ['I','J','L','O','S','T','Z'];
+const COLORS: [u8; 7] = [45,69,215,222,77,141,203];
+
+fn draw_cell(out: &mut impl Write, kind: u8, active: bool, interactive: bool) -> io::Result<()> {
+    if kind == 0 {
+        write!(out, "{}", if interactive { "  " } else { ".." })
+    } else if kind == GARBAGE_KIND {
+        write!(out, "{}", if interactive { "\x1b[38;5;245m██\x1b[0m" } else { "##" })
+    } else if interactive {
+        write!(out, "\x1b[38;5;{}m██\x1b[0m", COLORS[(kind-1) as usize])
+    } else if active {
+        write!(out, "@@")
+    } else {
+        let name = SHAPE_NAMES[(kind-1) as usize];
+        write!(out, "{}{}", name, name)
+    }
+}
+
+#[derive(Clone)]
+struct Piece {
+    x: i32,
+    y: i32,
+    cells: Vec<Cell>,
+    kind: usize,
+}
+struct Game {
+    board: [[u8; WIDTH]; HEIGHT],
+    active: Piece,
+    next_kind: usize,
+    drawn: [u64; 7],
+    state: u64,
+    garbage_state: u64,
+    versus: bool,
+    attack_received: bool,
+    versus_rows: u64,
+    versus_placed: u64,
+    rows: u64,
+    placed: u64,
+    dead: bool,
+}
+impl Game {
+    fn new(seed: u64) -> Self {
+        let mut game = Self {
+            board: [[0; WIDTH]; HEIGHT],
+            active: Piece { x: 0, y: 0, cells: vec![], kind: 0 },
+            next_kind: 0,
+            drawn: [0; 7],
+            state: seed.max(1),
+            garbage_state: (seed ^ 0x9e3779b97f4a7c15).max(1),
+            versus: false,
+            attack_received: false,
+            versus_rows: 0,
+            versus_placed: 0,
+            rows: 0,
+            placed: 0,
+            dead: false,
+        };
+        game.next_kind = game.next();
+        game.spawn();
+        game
+    }
+    fn next(&mut self) -> usize {
+        let mut x = self.state;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.state = x;
+        (x % SHAPES.len() as u64) as usize
+    }
+    fn spawn(&mut self) {
+        let i = self.next_kind;
+        self.next_kind = self.next();
+        let piece_width = 1 + SHAPES[i].iter().map(|c| c.0).max().unwrap_or(0);
+        self.active = Piece {
+            x: ((WIDTH as i32 - piece_width) / 2).max(0),
+            y: 0, cells: SHAPES[i].to_vec(), kind: i
+        };
+        self.dead = !self.fits(&self.active);
+        if !self.dead {
+            self.drawn[i] = self.drawn[i].saturating_add(1);
+        }
+    }
+    fn fits(&self, p: &Piece) -> bool {
+        p.cells.iter().all(|&(dx,dy)| {
+            let (x,y) = (p.x + dx, p.y + dy);
+            x >= 0 && y >= 0 && x < WIDTH as i32 && y < HEIGHT as i32
+                && self.board[y as usize][x as usize] == 0
+        })
+    }
+    fn shift(&mut self, dx: i32, dy: i32) -> bool {
+        let mut p = self.active.clone();
+        p.x += dx;
+        p.y += dy;
+        if self.fits(&p) { self.active = p; true } else { false }
+    }
+    fn rotate(&mut self) {
+        let mut p = self.active.clone();
+        p.cells = p.cells.iter().map(|&(x,y)| (-y,x)).collect();
+        let min_x = p.cells.iter().map(|c| c.0).min().unwrap_or(0);
+        let min_y = p.cells.iter().map(|c| c.1).min().unwrap_or(0);
+        for c in &mut p.cells { c.0 -= min_x; c.1 -= min_y; }
+        for kick in [0,-1,1,-2,2] {
+            let mut candidate = p.clone();
+            candidate.x += kick;
+            if self.fits(&candidate) { self.active = candidate; break; }
+        }
+    }
+    fn clear_rows(&mut self) -> u32 {
+        let mut cleared = 0u32;
+        let mut new = [[0; WIDTH]; HEIGHT];
+        let mut dst = HEIGHT;
+        for row in self.board.iter().rev() {
+            if row.iter().all(|&v| v != 0) {
+                self.rows = self.rows.saturating_add(1);
+                cleared += 1;
+                if self.versus { self.versus_rows = self.versus_rows.saturating_add(1); }
+            } else {
+                dst -= 1;
+                new[dst] = *row;
+            }
+        }
+        self.board = new;
+        cleared
+    }
+    fn lock(&mut self) -> u32 {
+        if self.dead || !self.fits(&self.active) { self.dead = true; return 0; }
+        for &(dx,dy) in &self.active.cells {
+            self.board[(self.active.y+dy) as usize][(self.active.x+dx) as usize] = (self.active.kind + 1) as u8;
+        }
+        self.placed = self.placed.saturating_add(1);
+        if self.versus { self.versus_placed=self.versus_placed.saturating_add(1); }
+        let cleared=self.clear_rows();
+        self.spawn();
+        cleared
+    }
+    fn step(&mut self) -> u32 {
+        if !self.dead && !self.shift(0,1) { self.lock() } else { 0 }
+    }
+    fn drop_piece(&mut self) -> u32 {
+        if self.dead { return 0; }
+        while self.shift(0,1) {}
+        self.lock()
+    }
+    fn score(&self) -> u64 {
+        self.rows.saturating_add(self.versus_rows).saturating_mul(100)
+            .saturating_add(self.placed.saturating_add(self.versus_placed).saturating_mul(5))
+    }
+    fn visible_cell(&self, x:usize, y:usize) -> (u8,bool) {
+        let active = !self.dead && self.active.cells.iter().any(|&(dx,dy)|
+            (self.active.x+dx,self.active.y+dy)==(x as i32,y as i32));
+        (if active { (self.active.kind+1) as u8 } else { self.board[y][x] }, active)
+    }
+    fn snapshot(&self)->Snapshot {
+        let mut board=Vec::with_capacity(WIDTH*HEIGHT);
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH { board.push(self.visible_cell(x,y).0); }
+        }
+        Snapshot { board,score:self.score(),lines:self.rows }
+    }
+    fn insert_garbage_mask(&mut self, mask:u16) {
+        if self.dead { return; }
+        if self.board[0].iter().any(|&v|v!=0) { self.dead=true; return; }
+        for y in 0..HEIGHT-1 { self.board[y]=self.board[y+1]; }
+        self.board[HEIGHT-1]=std::array::from_fn(|x|
+            if mask & (1 << (WIDTH-1-x)) != 0 { GARBAGE_KIND } else { 0 });
+        // The rising stack may lift the active piece by one cell.
+        if !self.fits(&self.active) && !self.shift(0,-1) { self.dead=true; }
+    }
+    fn insert_garbage_row(&mut self, hole:usize) {
+        if hole < WIDTH { self.insert_garbage_mask(FULL_ROW ^ (1 << (WIDTH-1-hole))); }
+    }
+    fn garbage_random(&mut self) -> u64 {
+        let mut x=self.garbage_state;
+        x^=x<<13; x^=x>>7; x^=x<<17;
+        self.garbage_state=x;
+        x
+    }
+    fn occupied_rows(&self) -> usize {
+        self.board.iter().filter(|row| row.iter().any(|&v|v!=0)).count()
+    }
+    fn add_garbage(&mut self, attack:Attack) {
+        if !attack.is_empty() { self.attack_received=true; }
+        for _ in 0..attack.lines.min(32) {
+            if self.dead { return; }
+            let hole=(self.garbage_random() % WIDTH as u64) as usize;
+            self.insert_garbage_row(hole);
+        }
+        for _ in 0..attack.patterns.min(4) {
+            if self.dead { return; }
+            // Use the actual receiving board, never the sender's stale snapshot.
+            // Re-evaluate eligibility after each incoming formation.
+            let occupied=self.occupied_rows();
+            let index=garbage::select(occupied,self.garbage_random());
+            for &mask in FORMATIONS[index] {
+                if self.dead { return; }
+                self.insert_garbage_mask(mask);
+            }
+        }
+    }
+    fn attacks(&self, cleared:u32)->Attack {
+        if !self.versus { return Attack::default(); }
+        match cleared {
+            2 | 3 => Attack { lines:cleared-1, patterns:0 },
+            4 => Attack { lines:0, patterns:1 },
+            _ => Attack::default(),
+        }
+    }
+    fn goal_reached(&self) -> bool { self.rows >= RELEASE_LINES }
+
+    fn render(&self, out: &mut impl Write, secs: u64, interactive: bool, rival: Option<&Rival>) -> io::Result<()> {
+        if interactive { write!(out, "\x1b[2J\x1b[H")?; }
+        writeln!(out, "FAIL2PLAY | BLOCK TARPIT / {}", if rival.is_some() { "DUEL VERIFICATION" } else { "ACCESS VERIFICATION" })?;
+        writeln!(out, "{} lines for release | ELAPSED {:>5}s", RELEASE_LINES, secs)?;
+        if let Some(duel)=rival {
+            if duel.pause_ms>0 {
+                if interactive && (duel.pause_ms/500)%2==0 {
+                    writeln!(out, "\x1b[7mA new challenger has arrived\x1b[0m")?;
+                } else { writeln!(out, "A new challenger has arrived")?; }
+            } else {
+                writeln!(out, "DUEL ACTIVE // SCORE x2 | ADH-D-DoS")?;
+                if self.attack_received { writeln!(out, "ADH-D-DoS: incoming well interference")?; }
+            }
+            writeln!(out, "{:<20}   {:<27}   {:<20}", "YOUR PIT", "STATUS / NEXT PIECE", "CHALLENGER PIT")?;
+            writeln!(out, "RIVAL SCORE: {} | RIVAL LINES: {}", duel.snapshot.score,duel.snapshot.lines)?;
+        }
+        write!(out, "+{}+   +{}+", "-".repeat(WIDTH*2), "-".repeat(SIDEBAR_WIDTH))?;
+        if rival.is_some() { write!(out,"   +{}+", "-".repeat(WIDTH*2))?; }
+        writeln!(out)?;
+        for y in 0..HEIGHT {
+            write!(out, "|")?;
+            for x in 0..WIDTH {
+                let (kind,falling)=self.visible_cell(x,y);
+                draw_cell(out,kind,falling,interactive)?;
+            }
+            write!(out, "|   |")?;
+            match y {
+                0 => write!(out, "{:<width$}", format!(" NEXT PIECE: {}",SHAPE_NAMES[self.next_kind]), width=SIDEBAR_WIDTH)?,
+                1..=4 => {
+                    // Four-by-four preview with the same shape that the next spawn uses.
+                    write!(out, "        ")?;
+                    for x in 0..4 {
+                        let present = SHAPES[self.next_kind].contains(&(x as i32,(y-1) as i32));
+                        draw_cell(out, if present { (self.next_kind+1) as u8 } else { 0 }, false, interactive)?;
+                    }
+                    write!(out, "{:9}", "")?;
+                }
+                5 => write!(out, "{}", "-".repeat(SIDEBAR_WIDTH))?,
+                6 => write!(out, "{:<width$}", format!(" SCORE: {}",self.score()), width=SIDEBAR_WIDTH)?,
+                7 => write!(out, "{:<width$}", format!(" LINES: {:04}/{}",self.rows,RELEASE_LINES), width=SIDEBAR_WIDTH)?,
+                8 => write!(out, "{:<width$}", " PIECES DRAWN", width=SIDEBAR_WIDTH)?,
+                9..=15 => {
+                    let i = y-9;
+                    write!(out, "{:<width$}", format!(" {}  {:>12}",SHAPE_NAMES[i],self.drawn[i]), width=SIDEBAR_WIDTH)?;
+                }
+                _ => unreachable!(),
+            }
+            write!(out, "|")?;
+            if let Some(duel)=rival {
+                write!(out, "   |")?;
+                for x in 0..WIDTH {
+                    // The registry validates the snapshot shape and cell range.
+                    let kind=duel.snapshot.board.get(y*WIDTH+x).copied().unwrap_or(0);
+                    draw_cell(out,kind,false,interactive)?;
+                }
+                write!(out,"|")?;
+            }
+            writeln!(out)?;
+        }
+        write!(out, "+{}+   +{}+", "-".repeat(WIDTH*2), "-".repeat(SIDEBAR_WIDTH))?;
+        if rival.is_some() { write!(out,"   +{}+", "-".repeat(WIDTH*2))?; }
+        writeln!(out)?;
+        writeln!(out, "A/D MOVE   W ROTATE   S STEP   X DROP")?;
+        out.flush()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum End { GameOver, GoalReached, Disconnect, Quit }
+impl End {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::GameOver => "GAME OVER",
+            Self::GoalReached => "CHALLENGE COMPLETE — SESSION RELEASED",
+            Self::Disconnect => "CLIENT DISCONNECTED",
+            Self::Quit => "SESSION CLOSED",
+        }
+    }
+}
+
+fn source_ip(connection: &str) -> Option<IpAddr> {
+    connection.split_whitespace().next()?.parse().ok()
+}
+
+struct ScoreRecorder {
+    ip: IpAddr,
+    path: PathBuf,
+}
+impl ScoreRecorder {
+    fn from_ssh_env() -> Option<Self> {
+        let ip = source_ip(&std::env::var("SSH_CONNECTION").ok()?)?;
+        let path = PathBuf::from(std::env::var_os("TARPIT_SCORE_DB")?);
+        Some(Self { ip, path })
+    }
+    fn save(&self, score: u64, seconds: u64) -> io::Result<()> {
+        // IpAddr has already restricted this string to an IP literal; no raw input
+        // reaches SQL. Integers are capped to SQLite signed integer range.
+        let score = score.min(i64::MAX as u64);
+        let seconds = seconds.min(i64::MAX as u64);
+        let sql = format!(
+            "BEGIN IMMEDIATE; INSERT INTO high_score(source_ip,score,duration_seconds,updated_at) VALUES('{}',{},{},unixepoch()) ON CONFLICT(source_ip) DO UPDATE SET score=excluded.score,duration_seconds=excluded.duration_seconds,updated_at=excluded.updated_at WHERE excluded.score>high_score.score OR (excluded.score=high_score.score AND excluded.duration_seconds>high_score.duration_seconds); DELETE FROM high_score WHERE source_ip IN (SELECT source_ip FROM high_score ORDER BY score DESC,duration_seconds DESC,updated_at DESC,source_ip LIMIT -1 OFFSET 10000); COMMIT;",
+            self.ip, score, seconds
+        );
+        let status = Command::new("sqlite3")
+            .arg("-bail").arg("-cmd").arg(".timeout 2000")
+            .arg(&self.path).arg(sql)
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+            .status()?;
+        if status.success() { Ok(()) } else { Err(io::Error::other("high score save failed")) }
+    }
+}
+fn checkpoint(recorder: Option<&ScoreRecorder>, game: &Game, start: Instant) {
+    if let Some(r) = recorder {
+        // Best effort; gameplay must continue if storage has a transient failure.
+        let _ = r.save(game.score(), start.elapsed().as_secs());
+    }
+}
+
+// A bounded asynchronous writer prevents an unresponsive SSH client from blocking
+// the game or accumulating unbounded output; a full queue ends the session.
+struct FrameWriter {
+    tx: SyncSender<Vec<u8>>,
+    buf: Vec<u8>,
+}
+impl Write for FrameWriter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.buf.len().saturating_add(bytes.len()) > 8192 {
+            return Err(io::Error::other("frame exceeds limit"));
+        }
+        self.buf.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        if self.buf.is_empty() { return Ok(()); }
+        self.tx.try_send(std::mem::take(&mut self.buf))
+            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "client output unavailable"))
+    }
+}
+
+fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
+       recorder: Option<&ScoreRecorder>, interactive: bool) -> io::Result<()> {
+    let start = Instant::now();
+    let mut game = Game::new(seed);
+    let mut link = std::env::var_os("TARPIT_MATCH_DB").and_then(|p|
+        MatchClient::connect(&PathBuf::from(p), &game.snapshot()).ok());
+    let mut rival:Option<Rival>=None;
+    let mut outbound=Attack::default();
+    let mut next_poll=start;
+    let mut next_tick = start + TICK;
+    let mut next_save = start + SAVE_INTERVAL;
+    let mut next_render = start + RENDER_INTERVAL;
+    let mut dirty = false;
+    let end: io::Result<End> = (|| {
+        writeln!(out, "[ FAIL2PLAY / BLOCK TARPIT ]\nInteractive verification required.\n2000 lines for release\nComplete the security challenge to request shell access.\n")?;
+        out.flush()?;
+        game.render(out, 0, interactive, None)?;
+        loop {
+            let now = Instant::now();
+            if game.goal_reached() { return Ok(End::GoalReached); }
+            if game.dead { return Ok(End::GameOver); }
+            if let Some(client)=link.as_mut() {
+                if now >= next_poll {
+                    let previous=rival.as_ref().map(|r|r.id);
+                    let was_paused=rival.as_ref().is_some_and(|r|r.pause_ms>0);
+                    match client.poll(&game.snapshot(),previous,outbound) {
+                        Ok(exchange) => {
+                            let changed=previous!=exchange.rival.as_ref().map(|r|r.id);
+                            let paused=exchange.rival.as_ref().is_some_and(|r|r.pause_ms>0);
+                            let had_rival=rival.is_some();
+                            rival=exchange.rival;
+                            game.versus=rival.is_some() && !paused;
+                            outbound=Attack::default();
+                            if !exchange.incoming.is_empty() { game.add_garbage(exchange.incoming); }
+                            if changed || was_paused || paused { next_tick=Instant::now()+TICK; }
+                            dirty|=had_rival || rival.is_some();
+                        }
+                        Err(_) => {
+                            // Preserve the game and release the intro on a database error.
+                            // Stale garbage must not be forwarded to a different opponent.
+                            dirty|=rival.is_some();
+                            rival=None;
+                            game.versus=false;
+                            outbound=Attack::default();
+                        }
+                    }
+                    next_poll=Instant::now()+MATCH_INTERVAL;
+                }
+            }
+            let paused=rival.as_ref().is_some_and(|r|r.pause_ms>0);
+            if now >= next_save {
+                checkpoint(recorder, &game, start);
+                next_save = Instant::now() + SAVE_INTERVAL;
+            }
+            // No fixed session deadline: the game can continue until game over,
+            // client exit, disconnection, or output failure.
+            if !paused && now >= next_tick {
+                let cleared=game.step();
+                outbound.accumulate(game.attacks(cleared));
+                next_tick = now + TICK;
+                dirty = true;
+            }
+            // Redraw movement promptly, independently of gravity, at a bounded rate.
+            if dirty && now >= next_render {
+                game.render(out, start.elapsed().as_secs(), interactive, rival.as_ref())?;
+                game.attack_received=false;
+                dirty = false;
+                next_render = Instant::now() + RENDER_INTERVAL;
+            }
+            if game.goal_reached() { return Ok(End::GoalReached); }
+            if game.dead { return Ok(End::GameOver); }
+            let mut wake = if paused { next_save } else { next_tick.min(next_save) };
+            if link.is_some() { wake=wake.min(next_poll); }
+            if dirty { wake = wake.min(next_render); }
+            let wait = wake.saturating_duration_since(Instant::now());
+            match input.recv_timeout(wait) {
+                Ok(b'q' | b'Q') => return Ok(End::Quit),
+                Ok(_) if paused => {}
+                Ok(b'a' | b'A') => { game.shift(-1,0); dirty = true; }
+                Ok(b'd' | b'D') => { game.shift(1,0); dirty = true; }
+                Ok(b'w' | b'W') => { game.rotate(); dirty = true; }
+                Ok(b's' | b'S') => {
+                    let cleared=game.step();
+                    outbound.accumulate(game.attacks(cleared));
+                    dirty = true;
+                }
+                Ok(b'x' | b'X') => {
+                    let cleared=game.drop_piece();
+                    outbound.accumulate(game.attacks(cleared));
+                    dirty = true;
+                }
+                Ok(_) => {}
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => return Ok(End::Disconnect),
+            }
+            // Limit work from input floods in each session.
+            thread::sleep(INPUT_INTERVAL);
+        }
+    })();
+    // Drop matchmaking membership before final storage work.
+    drop(link);
+    // Save even if a client stopped reading its output.
+    checkpoint(recorder, &game, start);
+    let end = end?;
+    let status = if matches!(end, End::GoalReached) { "SESSION CLOSED" } else { "ACCESS DENIED" };
+    writeln!(out, "\n{}\n{}\nHigh score: {} | Rows cleared: {} | Pieces placed: {} | Elapsed: {}s",
+        end.as_str(),status,game.score(),game.rows,game.placed,start.elapsed().as_secs())?;
+    out.flush()
+}
+pub fn launch() -> io::Result<()> {
+    let (tx, rx) = mpsc::sync_channel::<u8>(64);
+    thread::spawn(move || {
+        let stdin = io::stdin();
+        let mut input = stdin.lock();
+        loop {
+            let bytes = match input.fill_buf() { Ok(b) if !b.is_empty() => b, _ => break };
+            let len = bytes.len();
+            for &b in bytes {
+                if tx.send(b).is_err() { return; }
+            }
+            input.consume(len);
+        }
+    });
+    let interactive = io::stdout().is_terminal();
+    let (frame_tx, frame_rx) = mpsc::sync_channel::<Vec<u8>>(4);
+    let (done_tx, done_rx) = mpsc::channel();
+    thread::spawn(move || {
+        let stdout = io::stdout();
+        let mut out = stdout.lock();
+        for frame in frame_rx {
+            if out.write_all(&frame).and_then(|_| out.flush()).is_err() { break; }
+        }
+        let _ = done_tx.send(());
+    });
+    let mut writer = FrameWriter { tx: frame_tx, buf: Vec::new() };
+    let seed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
+    let recorder = ScoreRecorder::from_ssh_env();
+    let result = run(&mut writer, rx, seed, recorder.as_ref(), interactive);
+    drop(writer);
+    // A blocked output thread cannot prolong the session indefinitely.
+    let _ = done_rx.recv_timeout(Duration::from_secs(2));
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn row_clear_moves_remaining_cells_down() {
+        let mut g = Game::new(12);
+        g.board[HEIGHT-1] = [1;WIDTH];
+        g.board[HEIGHT-2][3] = 2;
+        g.clear_rows();
+        assert_eq!(g.rows,1);
+        assert_eq!(g.board[HEIGHT-1][3],2);
+        assert_eq!(g.board[HEIGHT-2][3],0);
+    }
+    #[test]
+    fn no_off_board_movement() {
+        let mut g = Game::new(12);
+        while g.shift(-1,0) {}
+        assert!(!g.shift(-1,0));
+        assert!(g.fits(&g.active));
+    }
+    #[test]
+    fn drops_until_game_over() {
+        let mut g = Game::new(12);
+        for _ in 0..100 { if g.dead { break; } g.drop_piece(); }
+        assert!(g.dead);
+    }
+    #[test]
+    fn unchanged_seed_same_sequence() {
+        let mut a=Game::new(123);
+        let mut b=Game::new(123);
+        for _ in 0..25 { assert_eq!(a.next(),b.next()); }
+    }
+    #[test]
+    fn score_is_derived_from_rows_and_placements() {
+        let mut g = Game::new(99);
+        g.rows = 4;
+        g.placed = 17;
+        assert_eq!(g.score(), 485);
+    }
+    #[test]
+    fn garbage_has_one_hole_and_rises_existing_rows() {
+        let mut g=Game::new(17);
+        g.board[HEIGHT-1][2]=1;
+        g.insert_garbage_row(4);
+        assert_eq!(g.board[HEIGHT-2][2],1);
+        assert_eq!(g.board[HEIGHT-1].iter().filter(|&&v|v==0).count(),1);
+        assert_eq!(g.board[HEIGHT-1][4],0);
+        assert!(g.board[HEIGHT-1].iter().all(|&v|v==0 || v==GARBAGE_KIND));
+    }
+    #[test]
+    fn occupied_rows_exclude_active_piece_and_count_nonempty_locked_rows() {
+        let mut g=Game::new(17);
+        assert_eq!(g.occupied_rows(),0);
+        g.board[HEIGHT-1][2]=1;
+        g.board[HEIGHT-1][3]=1;
+        assert_eq!(g.occupied_rows(),1);
+        g.board[HEIGHT-3][4]=2;
+        assert_eq!(g.occupied_rows(),2);
+    }
+    #[test]
+    fn actual_pattern_attack_uses_current_occupied_rows() {
+        let seed=(1..1000).find(|&n| {
+            let mut g=Game::new(17);
+            g.garbage_state=n;
+            g.garbage_random() % 10 == 9
+        }).unwrap();
+        for occupied in 0..=3usize {
+            let mut g=Game::new(17);
+            for y in HEIGHT-occupied..HEIGHT { g.board[y][0]=1; }
+            g.garbage_state=seed;
+            g.add_garbage(Attack { lines:0, patterns:1 });
+            assert!(!g.dead);
+            let added=g.occupied_rows()-occupied;
+            if occupied==1 || occupied==2 {
+                assert_eq!(added,7);
+            } else {
+                assert!((3..=4).contains(&added));
+            }
+        }
+    }
+    #[test]
+    fn formation_rows_keep_order_and_preserve_existing_blocks() {
+        let mut g=Game::new(17);
+        g.board[HEIGHT-1][0]=1;
+        for &row in FORMATIONS[9] { g.insert_garbage_mask(row); }
+        assert!(!g.dead);
+        assert_eq!(g.board[HEIGHT-8][0],1);
+        for (y,&mask) in FORMATIONS[9].iter().enumerate() {
+            for x in 0..WIDTH {
+                let expected=if mask & (1 << (WIDTH-1-x)) != 0 { GARBAGE_KIND } else { 0 };
+                assert_eq!(g.board[HEIGHT-7+y][x],expected);
+            }
+        }
+    }
+    #[test]
+    fn versus_bonus_only_applies_to_duel_events() {
+        let mut g=Game::new(7);
+        g.rows=10; g.placed=12;
+        let solo=g.score();
+        assert_eq!(g.attacks(4),Attack::default());
+        g.versus=true;
+        assert_eq!(g.attacks(1),Attack::default());
+        assert_eq!(g.attacks(2),Attack { lines:1,patterns:0 });
+        assert_eq!(g.attacks(3),Attack { lines:2,patterns:0 });
+        assert_eq!(g.attacks(4),Attack { lines:0,patterns:1 });
+        g.board[HEIGHT-1]=[1;WIDTH];
+        g.clear_rows();
+        assert_eq!(g.score(),solo+200);
+        g.versus=false;
+        g.board[HEIGHT-1]=[1;WIDTH];
+        g.clear_rows();
+        assert_eq!(g.score(),solo+300);
+    }
+    #[test]
+    fn duel_render_shows_both_boards_and_introduction() {
+        let g=Game::new(7);
+        let rival=Rival { id:2,snapshot:g.snapshot(),pause_ms:1500 };
+        let mut out=Vec::new();
+        g.render(&mut out,0,false,Some(&rival)).unwrap();
+        let text=String::from_utf8(out).unwrap();
+        assert!(text.contains("A new challenger has arrived"));
+        assert!(text.contains("YOUR PIT"));
+        assert!(text.contains("CHALLENGER PIT"));
+    }
+    #[test]
+    fn adhd_dos_label_is_gameplay_only() {
+        let mut g=Game::new(7);
+        let rival=Rival { id:2,snapshot:g.snapshot(),pause_ms:0 };
+        g.add_garbage(Attack { lines:1, patterns:0 });
+        let mut out=Vec::new();
+        g.render(&mut out,0,false,Some(&rival)).unwrap();
+        let text=String::from_utf8(out).unwrap();
+        assert!(text.contains("ADH-D-DoS"));
+        assert!(text.contains("incoming well interference"));
+    }
+    #[test]
+    fn preview_matches_next_spawn_and_updates_counters() {
+        let mut g = Game::new(21);
+        let previewed = g.next_kind;
+        let old_counts = g.drawn;
+        g.spawn();
+        assert_eq!(g.active.kind, previewed);
+        assert_eq!(g.active.cells, SHAPES[previewed].to_vec());
+        assert_eq!(g.drawn[previewed], old_counts[previewed] + 1);
+    }
+    #[test]
+    fn all_seven_shapes_are_four_distinct_connected_cells() {
+        use std::collections::HashSet;
+        for shape in SHAPES {
+            let cells: HashSet<_> = shape.into_iter().collect();
+            assert_eq!(cells.len(), 4);
+            let mut visited = HashSet::new();
+            let mut stack = vec![shape[0]];
+            while let Some((x,y)) = stack.pop() {
+                if !visited.insert((x,y)) { continue; }
+                for c in [(x-1,y),(x+1,y),(x,y-1),(x,y+1)] {
+                    if cells.contains(&c) && !visited.contains(&c) { stack.push(c); }
+                }
+            }
+            assert_eq!(visited.len(),4);
+        }
+    }
+    #[test]
+    fn release_goal_is_exact() {
+        let mut g = Game::new(7);
+        g.rows = 1999;
+        assert!(!g.goal_reached());
+        g.rows = 2000;
+        assert!(g.goal_reached());
+    }
+    #[test]
+    fn no_ansi_codes_in_scripted_render() {
+        let g = Game::new(7);
+        let mut out=Vec::new();
+        g.render(&mut out, 0, false, None).unwrap();
+        let s=String::from_utf8(out).unwrap();
+        assert!(!s.contains('\x1b'));
+        assert!(s.contains("NEXT PIECE"));
+        assert!(s.contains("PIECES DRAWN"));
+        assert!(s.contains("LINES: 0000/2000"));
+    }
+    #[test]
+    fn source_ip_is_parsed_and_validated() {
+        assert_eq!(source_ip("192.0.2.1 1234 192.0.2.2 2222").unwrap().to_string(), "192.0.2.1");
+        assert!(source_ip("2001:db8::1 2222 2001:db8::2 2222").is_some());
+        assert!(source_ip("not-an-ip 1234").is_none());
+    }
+    #[test]
+    fn blocked_output_is_bounded() {
+        let (tx, _rx) = mpsc::sync_channel(1);
+        let mut w = FrameWriter { tx, buf: Vec::new() };
+        w.write_all(b"one").unwrap(); w.flush().unwrap();
+        w.write_all(b"two").unwrap();
+        assert!(w.flush().is_err());
+    }
+    #[test]
+    fn quit_never_grants_shell_access() {
+        let (tx,rx)=mpsc::channel();
+        tx.send(b'q').unwrap();
+        let mut out=Vec::new();
+        run(&mut out,rx,42,None,false).unwrap();
+        let s=String::from_utf8(out).unwrap();
+        assert!(s.contains("Interactive verification required"));
+        assert!(s.contains("2000 lines for release"));
+        assert!(s.contains("NEXT PIECE"));
+        assert!(s.contains("ACCESS DENIED"));
+        assert!(!s.contains("Q disconnect"));
+    }
+}

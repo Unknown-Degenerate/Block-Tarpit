@@ -1,8 +1,22 @@
-# Block Tarpit
+# Fail2Play
 
-An isolated SSH honeypot for an original terminal falling-block puzzle.
+An isolated SSH arcade honeypot with daily game rotation. The first installed
+game is Block-Tarpit, an original terminal falling-block puzzle.
 A decoy banner presents the puzzle as an interactive shell-access challenge.
 No performance, password, session argument, or command can grant shell access.
+
+## Daily game dispatcher
+
+`rotation.conf` lists the installed game IDs in selection order. At each UTC
+midnight the next slot becomes available to new sessions; an established
+game stays unchanged across midnight. The compiled allowlist rejects unknown
+or duplicate IDs. The schedule is embedded during the build; editing it
+requires rebuilding once, not restarting the service each day.
+
+Only `block-tarpit` is currently installed. The router is operational in
+design, but the live rotation is a one-game cycle until a second adapter is
+merged. See [the implementation roadmap](docs/ROADMAP.md) for the planned
+titles, release gates, and dedicated branches.
 
 ## Run locally
 
@@ -62,7 +76,7 @@ The container is bounded, not a mechanism to force someone to stay connected.
 The host key is temporary and changes on container recreation. The server logs
 connection events to Docker. Passwords are not recorded.
 
-## Challenger duels
+## Block-Tarpit challenger duels: ADH-D-DoS
 
 Start the container, then open two independent interactive SSH sessions:
 
@@ -75,6 +89,9 @@ see a two-second **A new challenger has arrived** introduction; gravity and
 movement pause until the introduction finishes. The message alternates
 normal and inverted terminal highlighting, rather than using a fast strobe.
 The duel view shows the local and challenger pits in real time.
+Multiline garbage attacks are called **ADH-D-DoS**, "a denial of service
+aimed at the other well." This is a game mechanic, not actual network
+denial-of-service activity.
 
 | Rows cleared by one piece | Garbage rows sent to rival |
 | ---: | ---: |
@@ -152,13 +169,20 @@ For local playback during a test session, install TiMidity++ and use:
 Normal remote SSH clients do not receive audio. This optional local launcher
 does not consume resources in the honeypot container.
 
-## Updating from v0.4.0
+## Migrating from Block-Tarpit v0.5.0
 
-Rebuild the service via `./start.sh` after applying the source update.
-Container recreation ends active games and recreates the ephemeral match
-registry (with the new formation-event column). Persisted high scores
-are unchanged; do not use `docker compose down -v`. Verify the decoy's
-new host fingerprint independently on recreation.
+Before updating the old checkout, run `docker compose down` **without**
+`-v` to stop its old service and keep high scores. The new Compose project
+and service are named `fail2play`. The default high-score volume is
+explicitly named `block-tarpit_high-scores`, preserving a default deployment
+from the old directory. If you used a custom Compose project/volume name,
+set `FAIL2PLAY_SCORE_VOLUME` to that existing volume before starting.
+Check with `docker volume ls` and back up the volume before migration.
+
+Then apply the update, optionally rename the checkout directory, and run
+`./start.sh`. Recreation ends active games, recreates ephemeral matches, and
+generates a new decoy host key: verify the new fingerprint independently.
+The preserved `block-tarpit` branch contains the old standalone project.
 
 ## Validation
 

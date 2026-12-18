@@ -1,5 +1,6 @@
+name: fail2play
 services:
-  block-tarpit:
+  fail2play:
     build: .
     ports:
       - "${TARPIT_BIND_ADDRESS:-127.0.0.1}:${TARPIT_HOST_PORT:-2222}:2222"
@@ -21,3 +22,5 @@ services:
     restart: unless-stopped
 volumes:
   high-scores:
+    # Reuse the v0.5.0 default Docker volume after the project rename.
+    name: "${FAIL2PLAY_SCORE_VOLUME:-block-tarpit_high-scores}"

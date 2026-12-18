@@ -5,7 +5,7 @@ import sqlite3
 import unittest
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-SOURCE=(ROOT/"src/multiplayer.rs").read_text()
+SOURCE=(ROOT/"src/games/block_tarpit/multiplayer.rs").read_text()
 
 def sql_start(prefix):
     return next(statement for statement in re.findall(r'"([^"]*)"',SOURCE)

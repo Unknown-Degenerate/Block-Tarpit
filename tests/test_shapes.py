@@ -3,7 +3,7 @@ import pathlib
 import re
 import unittest
 
-SOURCE = (pathlib.Path(__file__).resolve().parents[1] / "src/main.rs").read_text()
+SOURCE = (pathlib.Path(__file__).resolve().parents[1] / "src/games/block_tarpit/mod.rs").read_text()
 BLOCK = SOURCE.split("const SHAPES: [[Cell; 4]; 7] = [", 1)[1].split("];", 1)[0]
 SHAPES = {}
 for line in BLOCK.splitlines():

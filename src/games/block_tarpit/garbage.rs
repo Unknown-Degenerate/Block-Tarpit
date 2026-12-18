@@ -1,6 +1,6 @@
 //! Original nine-column garbage formations. Each slice lists rows from
 //! top to bottom. These are new patterns, not layouts from another game.
-use crate::WIDTH;
+use super::WIDTH;
 
 pub const FULL_ROW: u16 = (1 << WIDTH) - 1;
 

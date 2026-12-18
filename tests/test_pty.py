@@ -27,7 +27,7 @@ class TerminalInputTest(unittest.TestCase):
         self.wrapper = directory / "session.sh"
         # Only replace the fixed game path; the terminal setup under test is unchanged.
         wrapper = (ROOT / "session.sh").read_text().replace(
-            "/usr/local/bin/block-tarpit", str(self.mock)
+            "/usr/local/bin/fail2play", str(self.mock)
         )
         self.wrapper.write_text(wrapper)
         self.wrapper.chmod(0o755)

@@ -1,0 +1,149 @@
+# Fail2Play — arcade rotation roadmap
+
+Fail2Play is a bounded, isolated SSH arcade decoy. Real SSH authentication is
+separate; completing a game never provides an operating-system shell.
+Games are playable, voluntary sessions: no client-side executables, network
+attacks, or forced persistence. Use only on an authorized network.
+
+## Branch policy
+
+- `main`: the integrated dispatcher, registry, stable games and operational docs.
+- `block-tarpit`: the preserved pre-rebrand v0.5.0 history. Keep it intact.
+- `games/block-tarpit`: ongoing falling-block work against the new core.
+- Each additional game has its own `games/<id>` development branch, cut from
+  main, with its own adapter, tests, source/license notes, and pull request.
+- Merge one reviewed game at a time. Rebase other game branches on the
+  updated main before implementation/integration. A branch name is not a
+  playable game; never register an unfinished adapter in rotation.conf.
+- No copied commercial game levels, artwork, music, names or proprietary
+  source. Use original puzzle/arcade designs, public-domain assets or
+  legitimately redistributable open-source game distributions with their
+  required notices/source obligations. Audit the exact upstream revision.
+
+## Milestone 0 — daily dispatcher (v0.6.0)
+
+- A compiled allowlist of game adapters. Select exactly once for each session.
+- `rotation.conf` lists installed IDs in UTC-day round-robin order.
+  All new connections on a date receive the same selected game; an existing
+  game is not interrupted at midnight. Restarts on that date select the same
+  game. No runtime download or arbitrary command dispatch.
+- Initially only Block-Tarpit is enabled. Unit tests exercise a synthetic
+  three-slot rotation independently of the production roster.
+- Preserve the existing falling-block score database and matchmaking; use the
+  original ten garbage patterns. Formation 10 requires one or two occupied
+  settled rows. Multiplayer garbage attacks are called **ADH-D-DoS**,
+  "a denial of service aimed at the other well." This name refers only to an
+  in-game attack; it never generates network traffic or attacks resources.
+- Keep the existing global 10% CPU quota, memory, process, input/output limits,
+  explicit disconnects and separate real SSH endpoint.
+
+## Planned catalogue and branches
+
+| Order | Game | Dedicated branch | Design/source |
+| --- | --- | --- | --- |
+| 0 | Block-Tarpit | games/block-tarpit | Existing original 9×16 falling-block puzzle + duels |
+| 1 | Rogue Access | games/rogue-access | Licensed Rogue source (verify exact revision and notices); private procedural dungeon |
+| 2 | The Counter | games/the-counter | Original shared crate-pushing room, original levels |
+| 3 | The Depths | games/the-depths | Original compact shared roguelike with an independent engine |
+| 4 | NetHack | games/nethack | Official licensed upstream, isolated terminal adapter |
+| 5 | Packet Paddle | games/packet-paddle | Original two-paddle terminal game with independent physics and presentation |
+| 6 | Brute Force Bricks | games/brute-force-bricks | Original brick-clearing paddle game |
+| 7 | Packet Crossing | games/packet-crossing | Original traffic-avoidance/crossing puzzle |
+| 8 | Port Invaders | games/port-invaders | Original terminal formation shooter |
+| 9 | Brogue CE | games/brogue-ce | Licensed upstream; verify terminal backend and license obligations |
+| 10 | Angband | games/angband | Licensed upstream; verify terminal backend and license obligations |
+
+Names are working titles; any third-party game is included by its licensed
+upstream distribution, not represented as our own engine. No commercial
+game binaries or assets are shipped.
+
+## Milestone 1 — Rogue Access and score adapter
+
+- First independent game branch. Evaluate the license and maintenance of the
+  exact [Rogue source distribution](https://github.com/Davidslv/rogue) before
+  importing; otherwise implement an original procedural roguelike.
+- Per-session save directory, restricted terminal size/inputs, process and
+  output limits. Disable shell escapes, debug commands, editor invocation,
+  and all unsupported process-launch features. Deny access to other sessions,
+  sensitive files, host resources and the network. Isolate native games in a
+  separate least-privilege sandbox, not just by command filtering.
+- Add the common game session record (game ID, score/metric, elapsed duration,
+  outcome) with a game-specific scoreboard. Leave legacy falling-block scores
+  intact and provide a tested database migration. Compare scores only within
+  the same game. Pseudonyms may be public within a game; source IP records
+  remain operator-only, with bounded retention.
+- Add Rogue Access to the compiled allowlist and rotation only after tests.
+  At this point actual alternation between two real games becomes possible.
+
+## Milestone 2 — The Counter
+
+The attached design describes an original persistent shared crate-pushing
+puzzle. A room can be left partly solved or partly rearranged by previous
+players. Implement these features on `games/the-counter`:
+
+- A single original room, shared among its active players. Players can push
+  crates and cooperate; legal moves can also undo earlier progress.
+- Server validates each move against the current board revision, in one
+  transaction. Never accept client-supplied board state.
+- Allow reset to the original room. Announce it to nearby players and retain
+  a bounded reset history; use a short cooldown to prevent reset spam.
+- Readable ANSI and plain-text frames, clear objective, visible player IDs,
+  independent controls, a quit option, and practical disconnect handling.
+- Test concurrent pushes, occupancy conflicts, resets, solved boards and
+  bounded persistence. Original maps only; do not copy existing puzzle levels.
+
+## Milestone 3 — The Depths
+
+The attached design describes a single procedural dungeon under the hall.
+Build an original shared roguelike on `games/the-depths`:
+
+- One procedurally generated, solvable floor, permadeath, hunger, a locked
+  door, and a pet. A pet follows the last player who fed it.
+- Player death leaves a corpse and bounded loot at the cell of death.
+  Movement, hunger, death, pet ownership and loot transfer are server-side
+  transactional state changes. Cap corpses and items, age out abandoned
+  sessions, and avoid infinite world growth.
+- A `who` in-game command lists pseudonymous active characters/bodies,
+  current room and game name. Never expose source addresses, actual SSH
+  usernames, credentials or host information through that command.
+- Distinct original rules, map generation and enemies; no copied NetHack
+  levels or intentionally unsolvable challenge. Test concurrent actions,
+  disconnected players, food, door/key reachability, death and loot ownership.
+
+## Milestone 4 — NetHack, then original arcade games
+
+- `games/nethack`: use the official upstream under its
+  [NetHack General Public License](https://nethack.org/common/license.html),
+  pin a revision, preserve notices, comply with source obligations.
+  Disable shell escape/suspend and any external command support as documented
+  in the [Guidebook](https://nethack.org/v500/Guidebook.html); verify in a
+  session-restricted sandbox. No shared filesystem with other players or
+  management service. Track depth and score separately.
+- `games/packet-paddle`, `games/brute-force-bricks`,
+  `games/packet-crossing`, `games/port-invaders`: implement one original
+  terminal title per branch, prioritizing deterministic time steps,
+  accessible controls, original designs and bounded game state.
+- `games/brogue-ce` and `games/angband`: audit upstream licenses and
+  isolation, integrate only after the adapter and CI pattern is proven.
+
+## Release gates for every new game
+
+1. Test local gameplay, success, death, quit, abrupt disconnect, and input
+   floods; compare PTY and scripted behavior.
+2. Verify fixed daily dispatch, same-date stability, UTC midnight rollover,
+   and no mid-session game switching. An unsupported or missing game fails
+   closed rather than opening a shell.
+3. Verify shell-command attempts never execute on the host, session data
+   isolation, restricted networking, CPU/memory/PID ceilings, and private
+   source-IP logging. No new game may grant host access.
+4. Exercise concurrent sessions and matchmaking/persistence where relevant.
+5. Pin licenses and dependencies, record screenshots from real tests, and
+   document what could not be tested. Merge after the gates pass.
+
+## Planned rotation
+
+The eventual roster rotates every UTC day in its configured list order,
+not necessarily a fixed week. With eleven merged games the cycle is eleven
+days. Schedule changes are intentionally explicit builds, not live
+downloads. Main currently has only one installed game, so the dispatcher
+selects Block-Tarpit every day until a second adapter is merged.
