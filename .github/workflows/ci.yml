@@ -1,0 +1,30 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo build --release
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build
+      - name: Verify a remote command cannot become a real shell
+        run: |
+          set -eu
+          for i in $(seq 1 15); do
+            if ssh-keyscan -p 2222 127.0.0.1 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          printf 'q\n' | timeout 15 ssh -T -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PreferredAuthentications=none -o BatchMode=yes visitor@127.0.0.1 'echo REAL_SHELL_MARKER' > result.txt
+          grep -F 'Interactive verification required' result.txt
+          grep -F 'ACCESS DENIED' result.txt
+          if grep -F 'REAL_SHELL_MARKER' result.txt; then exit 1; fi
+      - if: always()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down

@@ -1,0 +1,15 @@
+services:
+  block-tarpit:
+    build: .
+    ports:
+      - "127.0.0.1:2222:2222"
+    read_only: true
+    tmpfs:
+      - /run:size=16m,mode=0755
+      - /tmp:size=8m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 128m
+    cpus: 0.5
+    restart: unless-stopped
