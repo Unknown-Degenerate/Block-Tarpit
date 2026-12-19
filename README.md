@@ -1,6 +1,15 @@
-# Fail2Play — Block-Tarpit
+# Fail2Play — Local bot load testing
 
-**v0.14.0 preview · Block-Tarpit defensive opponents**
+This branch adds sequential CPU reports for four non-roguelike games and
+the expanded Brute Force Bricks original campaign. See
+[benchmark instructions](docs/BOT-BENCHMARK.md). Block-Tarpit supports
+defensive local bots and superhuman-play protection, separate from
+authentication. Watch a local exhibition:
+```sh
+FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game block-tarpit
+```
+
+**v0.14.0 preview · games/local-bot-loadtest**
 
 An original falling-block terminal game on an isolated SSH honeypot.
 The 10-column, 20-row well displays its bottom 16 rows, retaining the four
