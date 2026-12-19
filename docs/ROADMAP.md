@@ -335,3 +335,9 @@ after the release gates have been verified.
 - Pinned 4.2.5 curses build, private resource aliases and score parsing; both external games retain separate adapters and README files.
 - Native engine build, complete campaign, SSH movement, isolation and score import remain release gates.
 - Test roster pins angband.
+
+### Angband v0.18.1
+
+Explicit private user, save, panic, score and archive paths bypass the
+upstream home lookup. Static confinement probe passed in integration;
+native startup retest pending.

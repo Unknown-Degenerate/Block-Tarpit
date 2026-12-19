@@ -33,7 +33,14 @@ mod adapter{
     pub fn launch()->io::Result<()>{
         external::launch(external::Engine{game:GameId::Angband,file:"angband",version:"4.2.5-f2p1\n",minimum:(80,24),
             prepare,configure:|cmd,root,_|{
-                cmd.args(["-n","-uPlayer","-mgcu","--","-n1"]).env("LC_ALL","C.UTF-8").env("LOCPATH",root.join("locale"));
+                // Angband's compiled-in PRIVATE_USER_PATH can expand via getpwuid
+                // to /Angband in the sandbox. Override every mutable directory
+                // before -u sets the savefile name. All paths are relative to
+                // the private session cwd established by external::launch.
+                cmd.args(["-duser=lib/user","-dsave=lib/save","-dpanic=lib/panic",
+                    "-dscores=lib/scores","-darchive=lib/user/archive",
+                    "-n","-uPlayer","-mgcu","--","-n1"])
+                    .env("LC_ALL","C.UTF-8").env("LOCPATH",root.join("locale"));
             },score:|area|parse_scores(&external::bounded_read(&area.join("lib/scores/scores.raw"),12600)?)})
     }
     #[cfg(test)]

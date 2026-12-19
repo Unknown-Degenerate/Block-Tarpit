@@ -1,6 +1,6 @@
 # Fail2Play — Angband
 
-**v0.18.0 preview · games/angband**
+**v0.18.1 preview · games/angband**
 
 An isolated SSH arcade honeypot. This branch adds the pinned upstream Angband
 terminal adapter alongside Brogue CE. Completing a game does not grant real access.
@@ -48,3 +48,6 @@ and no production score writes. See [benchmark details](docs/BOT-BENCHMARK.md).
 - [Roadmap and release gates](docs/ROADMAP.md)
 
 Next: validate the eleven-game roster and integrate reviewed branches into main.
+
+The adapter now sets explicit private directories to fix the upstream
+`Cannot create /Angband` startup error. Rebuild Rust and retest native startup.
