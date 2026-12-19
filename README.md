@@ -1,6 +1,6 @@
 # Fail2Play
 
-**v0.18.1 · eleven-game integration candidate — not yet stable**
+**v1.0.0-rc.1 · eleven-game release candidate — not yet stable**
 
 An isolated SSH arcade honeypot with immediate-keypress terminal games and
 one game per UTC day. No game, score, password or supplied command grants
@@ -22,8 +22,8 @@ real SSH access. Players may disconnect freely.
 | Brogue CE | [Upstream isolated terminal adapter preview](src/games/brogue_ce/README.md) |
 | Angband | [Upstream isolated terminal adapter preview](src/games/angband/README.md) |
 
-The full roster is registered in this integration candidate. Native engine
-builds and live SSH gates remain pending; do not use this preview as a public
+The full roster is registered in this integration candidate. The operator confirmed Brogue CE, Angband and rotation work;
+full live SSH and deployment gates remain pending; do not use this preview as a public
 production deployment yet. Each game's development branch and documentation
 are retained. See [release review](docs/RELEASE-REVIEW.md).
 
@@ -70,7 +70,8 @@ game actions do not require Enter.
 The 10×20 internal well has 16 visible rows. The 2,000-row fictional milestone
 does not terminate the game. Four-or-more-row clears enable recursive gravity;
 special garbage for more than four rows matches the cleared height, while
-only exact quads advance the four-quad cycle. Multiplayer, local bot duels,
+only exact quads advance the four-quad cycle. After 15 seconds of solo play per visitor, automatic human matchmaking begins.
+Multiplayer, local bot duels,
 and escalating superhuman-play protection are available. Survivor is a
 separate three-ply local test pilot; Divine Smite uses a victory-focused
 variant. The bot lab supports controlled random-placement rates.
@@ -80,10 +81,17 @@ FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game b
 BOT_SEED=17 FAIL2PLAY_SURVIVOR_TEST=1 target/release/fail2play --game block-tarpit
 ```
 
-[Bot lab and endurance reports](docs/BLOCK-TARPIT-BOT-LAB.md) ·
+[Bot lab, endurance reports and Divine Smite CPU calibration](docs/BLOCK-TARPIT-BOT-LAB.md) ·
 [Garbage formations](docs/GARBAGE-FORMATIONS.md) ·
 [Rollback netcode considerations](docs/BLOCK-TARPIT-NETCODE.md) ·
 [CPU benchmarking](docs/BOT-BENCHMARK.md)
+
+## Packet Paddle
+
+Play against AI immediately; each visitor becomes eligible for human
+matchmaking after 30 seconds. Completed practice rounds restart automatically;
+a fresh shared match begins when both eligible players are paired. A human
+duel ends on victory, defeat or disconnection.
 
 ## Deployment and documentation
 

@@ -352,3 +352,12 @@ main until the listed gates pass. The original per-game documentation is retaine
 - Angband: explicit private directories to avoid the upstream home lookup.
 - Operator confirmed Brogue CE and rotation work; repeat native Angband
   startup and run the new bot tournament before promoting to main.
+
+### v1.0.0-rc.1
+
+Packet Paddle begins with AI and registers eligible sessions at 30 seconds;
+Block-Tarpit waits 15 seconds before allowing human or defensive pairing.
+The Smite sweep measures CPU cost and duel strength before final balancing.
+Operator confirmed all eleven games launch and the carousel works, but
+the new timings and full deployment still require release validation.
+See [release review](RELEASE-REVIEW.md).

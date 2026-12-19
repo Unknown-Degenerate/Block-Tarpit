@@ -149,3 +149,24 @@ private paths now avoid home lookup. Real Angband startup needs retesting.
 - The Angband static sandbox probe passed with the explicit directory
   arguments and a private score write. This is not a native campaign test.
 - New tournament and aggregate CPU measurements remain pending.
+
+## v1.0.0-rc.1 release preparation
+
+- Operator confirmed Brogue CE, Angband private-directory startup and UTC rotation.
+- Remote integration fcccb452; remote main eec20991 diverged by four commits.
+  Merge into main only by reviewed PR; preserve all eleven game READMEs,
+  measured historical CPU notes and documentation. Do not force-push.
+- Audited all 15 remote branches: every root README exists. Packet Paddle
+  was still a preimplementation placeholder at 4cc4003. Its original
+  implementation 5ae3415 is a descendant and contains its dedicated README;
+  fast-forward that branch to the historical implementation, then apply
+  the RC paddle backport and test. Preserve archived block-tarpit.
+- RC changes: 30-second Packet Paddle practice; 15-second Block-Tarpit
+  solo grace, then the usual two-second human intro.
+- [ ] Compile/test exact RC; real PTY automatic pairing and early-quit tests.
+- [ ] Run Smite parameter/CPU sweep, choose candidate and verify separately
+  with independent seeds; test live defensive opponents and cgroup CPU quota.
+- [ ] Complete remaining integration gates above; confirm each game in the
+  Docker SSH matrix, licensing, database backup/migration and rollback.
+- [ ] Only after successful gates, change Cargo.toml and Cargo.lock to 1.0.0,
+  merge reviewed RC into main, then tag v1.0.0 and push the tag.
