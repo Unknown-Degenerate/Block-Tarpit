@@ -212,10 +212,9 @@ See [Brute Force Bricks README](../src/games/brute_force_bricks/README.md).
 
 ## Block-Tarpit defensive opponents (v0.13.2 preview)
 
-Five escalating session-local bot waves, then a master, with sustained
-exceptional-play heuristic, centered warnings, 30 seconds of solo cooldown,
-atomic real-duel precedence and bounded legal placement search. Current
-thresholds and difficulty require live SSH and human balance testing.
+Superhuman-play protection, five escalating session-local bot waves, a
+master opponent and real-duel precedence. Live SSH and human balance
+testing remain release gates. Operator bot exhibitions are available.
 See [Block-Tarpit README](../src/games/block_tarpit/README.md).
 
 ## v0.14.0 — local load-test tooling and Brute Force Bricks expansion
@@ -237,6 +236,20 @@ benchmark to five non-roguelikes. 132 Rust tests and the local release build,
 all seven native-adapter PTY checks, eight legal bot campaigns and five
 three-bot benchmark runs passed. Docker SSH, resource ceilings and human
 balance remain pending. See [Packet Crossing README](../src/games/packet_crossing/README.md).
+
+## v0.15.1 — Packet Crossing campaign expansion
+
+36 original stages in six chapters with traffic convoys, moving rafts,
+currents, pulsed lanes, dividers with narrowing openings and a narrower
+final gate. Bounded planning uses the same transitions as the player.
+Existing score rows and SQLite schema remain unchanged. Verified locally:
+135 passing Rust tests, 512 complete seeded campaigns, release build,
+local PTY tests and bot benchmark smoke. Human balance, live SSH
+and collective resource validation remain release gates.
+
+[Block-Tarpit multiplayer netcode assessment](BLOCK-TARPIT-NETCODE.md)
+recommends measuring and improving authoritative event delivery before
+considering rollback. No multiplayer architecture change in v0.15.1.
 
 ## Next milestones
 

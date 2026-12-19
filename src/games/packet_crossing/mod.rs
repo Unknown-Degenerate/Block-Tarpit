@@ -2,7 +2,7 @@
 mod model;
 
 use crate::{games::GameId, score::{Outcome, Recorder}, terminal};
-use model::{Game, Move, Phase, Event, WIDTH, HEIGHT, RELAY, STAGES, FRAME_MS};
+use model::{Game, Move, Phase, Event, Failure, WIDTH, HEIGHT, STAGES, FRAME_MS};
 use std::{collections::VecDeque, io::{self, Write}, sync::mpsc::{Receiver, RecvTimeoutError}, time::{Duration, Instant}};
 const SESSION_LIMIT: Duration = Duration::from_secs(30 * 60);
 const INPUT_BUDGET: usize = 64;
@@ -66,23 +66,20 @@ fn collect(input: &Receiver<u8>, keys: &mut Keys, deadline: Instant) -> Result<O
 fn draw(out: &mut impl Write, g: &Game, interactive: bool, notice: &str) -> io::Result<()> {
     if interactive { write!(out, "\x1b[2J\x1b[H")?; }
     writeln!(out, "PACKET CROSSING")?;
-    writeln!(out, "STAGE {}/{} | LIVES {} | SCORE {}", g.stage, STAGES, g.lives, g.score)?;
+    writeln!(out, "STAGE {}/{} {} | LIVES {} | SCORE {}", g.stage, STAGES, g.title(), g.lives, g.score)?;
     writeln!(out, "ROW {} | COL {} | MOVES {} | DELIVERED {}", g.y+1, g.x+1, g.moves, g.delivered)?;
     writeln!(out, "+{}+", "-".repeat(WIDTH))?;
     for y in 0..HEIGHT {
         write!(out, "|")?;
         for x in 0..WIDTH {
             let c = if (x, y) == (g.x, g.y) { '@' }
-                else if y == 0 && x.abs_diff(g.gate) <= 1 { 'G' }
-                else if y == RELAY { '=' }
-                else if Game::safe(y) { '.' }
-                else { g.traffic_glyph(x, y) };
+                else { g.glyph(x, y) };
             write!(out, "{c}")?;
         }
         writeln!(out, "|")?;
     }
     writeln!(out, "+{}+", "-".repeat(WIDTH))?;
-    writeln!(out, "@ YOU   G DESTINATION   = RELAY   < > TRAFFIC")?;
+    writeln!(out, "@ YOU G GATE = RELAY <> TRAFFIC ~ WATER [] RAFTS # WALL")?;
     writeln!(out, "WASD/HJKL/ARROWS/NUMPAD MOVE   SPACE WAIT   Q QUIT")?;
     writeln!(out, "{notice}")?;
     out.flush()
@@ -94,7 +91,7 @@ fn run_controlled(out: &mut impl Write, input: Receiver<u8>, rec: Option<&Record
         .unwrap_or_default().as_nanos() as u64, |p| p.rng);
     let mut game = Game::new(seed);
     let result: io::Result<Outcome> = (|| {
-        let mut notice = "Reach the destination, avoid moving traffic.";
+        let mut notice = "Reach the gate; avoid traffic and ride rafts across water.";
         draw(out, &game, interactive, notice)?;
         let mut keys = Keys::default();
         let mut route = VecDeque::new();
@@ -116,7 +113,14 @@ fn run_controlled(out: &mut impl Write, input: Receiver<u8>, rec: Option<&Record
             game.step(action.unwrap_or(Move::Wait));
             match game.event {
                 Event::None => {},
-                Event::Collision => { route.clear(); notice = "Collision! Packet lost."; },
+                Event::Collision(failure) => {
+                    route.clear();
+                    notice = match failure {
+                        Failure::Traffic => "Traffic collision! Packet lost.",
+                        Failure::Water => "Packet lost in the water. Ride a raft!",
+                        Failure::Swept => "Current swept packet off the board!",
+                    };
+                },
                 Event::Relay => notice = "Relay checkpoint established.",
                 Event::Delivery => { route.clear(); notice = "Packet delivered. Next crossing."; },
             }
@@ -180,5 +184,7 @@ mod tests {
         assert!(s.lines().all(|line| line.len() < 80));
         assert!(s.len() < 8192);
         assert!(s.contains("ROW 15 | COL 17 | MOVES 0"));
+        assert!(s.contains("STAGE 1/36 TRANSIT"));
+        assert!(s.contains("~ WATER [] RAFTS # WALL"));
     }
 }

@@ -1,23 +1,40 @@
 # Packet Crossing
 
-Original Rust traffic-avoidance game for Fail2Play, v0.15.0 preview.
-No third-party game layouts, artwork, audio or engine code are used.
+Original Rust traffic- and water-avoidance game for Fail2Play, v0.15.1 preview.
+No third-party level layouts, artwork, audio or engine code are used.
 
-## Mechanics
+## Campaign
 
-Guide your packet (@) through twelve 33 × 15 crossings. Moving traffic
-(< and >) occupies alternating lanes; seek the gaps. The start row,
-middle relay (=), and destination row are safe. The three-cell gate (G)
-changes position between stages. Contact with traffic, including traffic
-that moves into a stationary packet, costs a life. Reach the relay to
-respawn there for the rest of the stage; otherwise respawn at the start.
-Traffic becomes faster and denser as the stage number increases.
+Guide your packet (@) through 36 original 33 × 15 crossings, grouped into
+six chapters of six stages. Every stage has a generated gate position,
+lane timing and obstacle arrangement.
 
-Three lives; 10 points per newly reached northern row in a stage, so
-repeating earlier progress after a collision cannot farm points.
+| Stages | Chapter | New challenge |
+|---|---|---|
+| 1–6 | Transit | Alternating road lanes; increasing speed and vehicle length |
+| 7–12 | Canals | Moving rafts and water; learn to account for drift |
+| 13–18 | Interchange | Mixed road and water, long/short vehicle convoys, divider openings |
+| 19–24 | Tidal Locks | Extended water routes, currents that move and pause, narrower routes |
+| 25–30 | Freight | Faster mixed traffic, narrow openings, irregular vehicle spacing |
+| 31–36 | Floodgate | Combined hazards, tight openings and a single-cell destination |
+
+The start row, middle relay (=), and destination row are safe. The gate (G)
+is three cells wide in the first five chapters and one cell in the last.
+Traffic (< and >) is deadly on contact, including when it moves into a
+stationary packet. On water (~), land on a raft ([ travels left, ] travels
+right). Rafts carry the packet with them, even when no key is pressed.
+Landing in unsupported water or being carried off either edge costs a life.
+The sides do not wrap the player. Some lanes move in bursts with brief
+pauses; look at their timing before crossing. Walls (#) block movement,
+and the gaps (.) in dividers allow passage.
+
+Three lives; reach the relay to respawn there for the remainder of that
+stage, otherwise respawn at the start. Gain 10 points per newly reached
+northern row in a stage (no points for repeating progress after a death).
 Each delivery awards 100 + 50 × stage points and advances automatically.
-Twelve deliveries finish the challenge; zero lives ends it. Neither
-outcome grants actual access.
+36 deliveries finish the challenge; zero lives ends it. Neither outcome
+grants actual access. The scoring formula is unchanged; the longer, harder
+campaign permits higher scores. Existing score records remain intact.
 
 ## Controls
 
@@ -30,13 +47,12 @@ outcome grants actual access.
 | Space / . / 5 | Wait |
 | Q / Ctrl-C | Exit |
 
-No Enter required. Traffic advances every 100 ms whether or not movement
-is requested. A frame accepts at most one movement, with bounded input
-processing. CSI and SS3 arrows/keypad sequences are supported.
+No Enter required. The simulation advances every 100 ms whether or not
+movement is requested. A frame accepts at most one movement, with bounded
+input processing. CSI and SS3 arrows/keypad sequences are supported.
 A session lasts at most 30 minutes or five minutes without actions.
-The game is single-player: each session has independent lanes and progress.
-Persistent high scores use the existing per-game SQLite table
-(`packet-crossing`, depth = delivered packets), not a new schema.
+Each session has independent lanes and progress. The existing SQLite
+score table uses `packet-crossing` as game ID and delivered packets as depth.
 
 ## Play, test and watch
 
@@ -47,11 +63,13 @@ target/release/fail2play --game packet-crossing
 python3 tests/test_packet_crossing_pty.py
 python3 tests/test_live_keypress.py
 python3 tests/test_bot_benchmark.py
+# Optional extended test (512 campaigns)
+cargo test --release --locked extended_campaign_stress -- --ignored
 ```
 
-The standalone bot load test uses deterministic bounded time-expanded
-search through legal traffic positions and the same model and renderer
-as a human session. No score writes, SSH transport or actual room sharing.
+The operator load-test bot uses bounded time-expanded search across the
+same transitions as a player, including raft displacement and divider
+collisions. No score writes, SSH transport or production room sharing.
 
 ```sh
 target/release/fail2play --benchmark packet-crossing --bots 32 --seconds 60
@@ -63,22 +81,25 @@ python3 tests/test_live_keypress.py --ssh packet-crossing
 
 ## Validation and limitations
 
-- Implemented: original generated traffic patterns, progression, scoring,
-  relay and life handling, collision checks, raw-terminal movement,
-  independent high score registration, scheduled dispatcher, operator bots.
-- Automated tests cover bounds, collision before and after traffic moves,
-  checkpoint and nonrepeated scoring, legal complete bot campaigns,
-  immediate PTY input and persistent per-game scores.
-- Verified locally: 132 Rust tests passed (3 existing ignored tests);
-  eight complete seeded bot campaigns with all lives retained; release build;
-  seven-game immediate-key PTY suite; score persistence and non-PTY quit;
-  five sequential three-bot CPU reports with zero worker errors.
-  A separate 32-bot, 10-second local run used 0.145 CPU seconds
-  (1.45% of one logical core, 0.161% of the test host capacity),
-  with all 32 workers active and no errors. This excludes SSH transport.
-- Pending: full Docker SSH execution and confinement, simultaneous real SSH
-  sessions, measured CPU under the deployment quota, and human play balance.
+- Implemented: 36-stage generated campaign, six chapter layouts,
+  road/convoy hazards, water support and drift, pulsed lanes, dividers,
+  checkpoints, score persistence, immediate controls and local bots.
+- Automated coverage: chapter terrain, gap bounds, collisions before and
+  after movement, drowning, edge drift, pulsed currents, impenetrable
+  dividers, checkpoint and scoring behavior, seeded full campaigns and
+  PTY input/score persistence. See tests for reproducible seeds.
+- Verified locally: 135 Rust tests passed (four ignored by default; the
+  extended campaign stress was run separately). All 512 seeded campaigns
+  with varied safe-bank departure delays completed 36 stages without life
+  loss (18,432 deliveries). This tests generated routes, not human skill.
+  Release compilation, all seven native-adapter local PTY tests, score
+  persistence and five three-bot benchmark reports passed. A separate
+  32-bot, 15-second run used 0.253 CPU seconds (1.68% of one logical core,
+  0.187% of the test host's capacity), with all workers active and no
+  worker errors. The short CPU smoke does not cover a full campaign or SSH.
+- Pending: human difficulty balance, full live Docker SSH validation and
+  measured full-service CPU/memory under deployment quota.
 - No multiplayer or persistent campaign saves by design.
 - Terminal output designed for 80 × 24; very small terminals may scroll.
-- This branch is pinned to Packet Crossing; restore the full UTC rotation
-  only after each game is validated.
+- This branch is pinned to Packet Crossing; restore full UTC rotation only
+  after each game is validated.

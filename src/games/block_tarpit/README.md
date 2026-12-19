@@ -36,7 +36,7 @@ rows are not discarded or shown in the opponent's terminal view.
 For background on the general concept, see
 [TetrisWiki — Playfield](https://tetris.wiki/Playfield#Vanish_zone).
 
-The first and every subsequent frame begins with `ACCESS VERIFICATION`
+The first and every subsequent gameplay frame begins with `ACCESS VERIFICATION`
 in solo play, during the challenger introduction, and during duels.
 The opening screen and recurring header do not display the project or game name.
 
@@ -63,7 +63,7 @@ From the Fail2Play repository root:
 cargo run --release -- --game block-tarpit
 ```
 
-The v0.13.2 preview temporarily pins `rotation.conf` to Block-Tarpit
+The dedicated Block-Tarpit branch can pin `rotation.conf` to Block-Tarpit
 for testing. Rebuild/recreate the isolated SSH service and verify the active
 title before connecting:
 
@@ -126,64 +126,22 @@ when multiple special attacks arrive together or ordinary rows arrive in
 between. Formation 10 is one possible random selection, not a guaranteed
 attack. Eligibility is checked again before each incoming special attack.
 
-## Defensive opponents
+## Bots and superhuman-play protection
 
-The detector is a gameplay heuristic, not proof that a human is a bot.
-It samples actual placed pieces and cleared lines every 250 ms in a
-15-second rolling window. After at least 12 seconds, an average of at least
-180 placements and 48 lines per minute, including at least 12 placements
-and three lines in the latest five seconds, qualifies as exceptional play.
-Ordinary play, input spam without results, and stale samples cannot trigger
-another wave. No flags are saved to the score database or used for real
-authentication or bans.
+Block-Tarpit can summon progressively stronger defensive opponents when
+superhuman play is detected. The defensive challenge consists of up to
+five bot waves and a final master opponent. Each opponent plays a separate
+well under the ordinary movement, scoring and garbage rules. Existing
+human duels take precedence and are never interrupted by defensive bots.
 
-During solo play the first qualifying event triggers a 2.4-second
-introduction. Two lines in the center flash every 300 ms: top, bottom,
-both, neither; the sequence repeats twice.
+The session displays defensive warnings and returns to ordinary gameplay
+after the challenge. Players can quit at any time. This protection is a
+game mechanic, not proof of cheating, a ban or an authentication decision.
 
-```text
-bot play detected
-enacting defensive measures
-```
-
-The local bot has its own well, uses the same legal rotation, movement,
-drop, hidden buffer, garbage and double-score rules as human rivals. Waves
-1–5 value quad clears and open edge wells, and progressively play faster.
-The master optimizes survival and attack pressure with a bounded two-piece
-lookahead; it has no quad-specific preference.
-
-| Wave | Placement interval |
-| --- | ---: |
-| 1 | 1,900 ms |
-| 2 | 1,300 ms |
-| 3 | 900 ms |
-| 4 | 600 ms |
-| 5 | 380 ms |
-| Master | 180 ms |
-
-Survive until the bot tops out or until 90 seconds of active duel time
-elapse. After a wave, the next one requires 30 accumulated seconds of solo
-play and fresh exceptional results. A real duel delays or pauses this
-cooldown; ordinary play suppresses further waves. No bot can interrupt a
-human duel: matchmaking withdrawal checks the actual database pairing
-atomically. The player returns to matchmaking after a bot wave, and
-no synthetic player or high score is registered.
-
-After surviving five waves and meeting the same cooldown and detection
-conditions, the master appears once per connection with this flashing
-warning:
-
-```text
-Defensive measures insufficient
-Enacting Divine Smite
-```
-
-The player can quit immediately, including during a warning. The master
-is beatable in principle; survival does not summon unlimited masters.
-Detection thresholds and difficulty need real human versus automated-play
-balance testing. The planner is bounded and cannot see any additional
-future pieces beyond the visible preview, but can evaluate legal placements
-more rapidly than a human.
+Operators can also watch independent bot-versus-bot exhibitions and run
+local CPU load tests; see the commands below.
+For potential multiplayer latency improvements, see the
+[rollback netcode assessment](../../../docs/BLOCK-TARPIT-NETCODE.md).
 
 ## Quad-clear garbage formations
 
@@ -305,29 +263,22 @@ volume: do not use `docker compose down -v`. If using a custom local
 match database, use a fresh database path with the new build. Historic
 scores remain available, but the hidden buffer changes gameplay difficulty.
 
-## Validation status — v0.13.2 preview
+## Validation status
 
-- [x] Rust tests: header and centered warning phases; timing and cooldown;
-  five waves then master; recent performance detection; atomic human-duel
-  precedence; all six tiers play legal moves and clear lines; ordinary tiers
-  produce quads on the seeded test.
+- [x] Automated checks for defensive waves, master opponent, warning display,
+  real-duel precedence and legal opponent movement.
 - [x] Rust tests: 200-cell hidden-buffer behavior, scoring, special
   formations, actual local garbage exchange, two/four-player registry.
-- [x] Actual session loop with paced legal input triggered the warning
-  and accepted quit (12.48 seconds, local test; no SSH transport).
-- [ ] Complete real SSH defensive escalation including actual detection
-  against fast player input, surviving all five waves, quiet recovery and
-  master play. Unit tests use controlled virtual time.
+- [x] Local defensive session and clean exit verified.
+- [ ] Complete real SSH defensive escalation and master play; evaluate
+  balance and fairness for human players.
 - [ ] Real SSH matchmaking with two, three and four players, top-outs,
   garbage cadence, disconnects and score persistence.
-- [ ] False-positive/false-negative measurements with human and automated
-  play; tune detection and bot difficulty.
-- [ ] Measured shared CPU/memory/PID limits with concurrent sessions.
-- [ ] Stable integration and validated seven-game UTC rotation.
+- [ ] Measured shared CPU/memory/PID limits with concurrent SSH sessions.
+- [ ] Stable integration and validated UTC rotation.
 
 ```sh
 cargo test --locked
-env -u TARPIT_MATCH_DB cargo test --locked live_fast_input_triggers_warning_and_accepts_quit -- --ignored
 cargo build --release --locked
 python3 tests/test_garbage_formations.py
 python3 tests/test_match_db.py

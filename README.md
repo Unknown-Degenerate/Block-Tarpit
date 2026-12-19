@@ -1,10 +1,11 @@
 # Fail2Play — Packet Crossing
 
-**v0.15.0 preview · games/packet-crossing**
+**v0.15.1 preview · games/packet-crossing**
 
 An isolated SSH arcade honeypot with an original traffic-avoidance game:
-navigate 12 increasingly difficult crossings, reach the destination gate
-and use relay checkpoints to conserve three lives. Completing the fictional
+navigate 36 increasingly difficult crossings through six chapters of road
+traffic, moving rafts, shifting currents and narrow dividers. Reach the
+destination gate and use relay checkpoints to conserve three lives. Completing the fictional
 challenge grants no real access.
 
 ## Play and validate
@@ -30,6 +31,14 @@ python3 tests/test_live_keypress.py --ssh packet-crossing
 This development branch pins Packet Crossing in the UTC rotation.
 Keep the existing score volume and shared 10% host CPU cap.
 
+## Block-Tarpit bots and superhuman-play protection
+
+Block-Tarpit supports human duels, defensive bot opponents, five escalating
+waves and a final master opponent. Superhuman-play protection operates
+inside the game and never changes real SSH access or interrupts a human
+duel. Operators can watch bot battles; see the
+[Block-Tarpit README](src/games/block_tarpit/README.md).
+
 ## Operator-only bots
 
 ```sh
@@ -42,7 +51,8 @@ target/release/fail2play --benchmark all --bots 16 --seconds 60
 
 Reports include bot counts, process CPU, wall time and activity. No production
 scores or rooms are changed. See [benchmark details](docs/BOT-BENCHMARK.md).
-Prior v0.14.0 bot measurements do not include Packet Crossing.
+Earlier benchmark results apply to their measured versions; retest the
+expanded campaign under the deployment quota.
 
 ## Games and roadmap
 
