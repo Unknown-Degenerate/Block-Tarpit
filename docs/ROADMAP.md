@@ -284,6 +284,16 @@ human-duel precedence and defensive bots remain.
   individual requests. PTYs lack physical key-up events; the repeat
   lease expires after 250 ms of silence.
 
+### v0.16.3 — expanded Port Invaders and private bot lab
+
+- 30 waves, three motherships and three command centers; progressive enemy
+  abilities, diving supply couriers and persistent destructible bunkers.
+- Separate endurance pilot. Divine Smite and the real defense system remain
+  unchanged. Operator-only round-robin and solo [bot lab](BLOCK-TARPIT-BOT-LAB.md)
+  reports virtual survival, time-censoring, scoring and attacks.
+- 16 focused Port Invaders tests passed. No round-robin, survival or complete
+  expanded campaign evaluations were run locally; collect operator reports.
+
 ## Next milestones
 - `games/brogue-ce` and `games/angband`: audit upstream licenses and
   isolation, integrate only after the adapter and CI pattern is proven.

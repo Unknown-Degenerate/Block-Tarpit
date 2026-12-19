@@ -1,10 +1,12 @@
 # Fail2Play — Port Invaders
 
-**v0.16.2 preview · games/port-invaders**
+**v0.16.3 preview · games/port-invaders**
 
 An isolated SSH arcade honeypot. Port Invaders is an original terminal
-formation shooter: clear 18 waves across three regions, dodge hostile
-fire, defeat armored guards and three network cores. Destructible shields, animated
+formation shooter: clear 30 waves across three regions, including three
+wide motherships and three command-and-control bosses. Explosive and
+homing projectiles, cloaked enemies, diving repair couriers, persistent
+destructible shields and animated
 terminal sprites, progressive fleet acceleration and a bounded laser
 recharge reward deliberate play. Completing any
 challenge closes the session and grants no real access.
@@ -45,7 +47,9 @@ ordinary gravity. Clears of five or more rows always send a special of
 the same height; only exact quads advance the four-quad cycle. W rotates
 clockwise; Z rotates counterclockwise. The existing human duels, defensive bots and
 superhuman-play protection remain, including escalating bot opponents
-and a master challenge. See the [Block-Tarpit README](src/games/block_tarpit/README.md).
+and a master challenge. A separate survivor pilot and 11-configuration
+[bot lab](docs/BLOCK-TARPIT-BOT-LAB.md) support operator endurance evaluation.
+See the [Block-Tarpit README](src/games/block_tarpit/README.md).
 
 ```sh
 FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game block-tarpit

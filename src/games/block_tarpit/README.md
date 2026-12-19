@@ -343,3 +343,17 @@ never writes scores. Ctrl-C quits.
 ```sh
 python3 tests/test_block_tarpit_master_pty.py
 ```
+
+
+### Survival-focused pilot and all-bot evaluation
+
+```sh
+BOT_SEED=17 FAIL2PLAY_SURVIVOR_TEST=1 target/release/fail2play --game block-tarpit
+```
+
+This separate endurance pilot favors safe placements and preview lookahead,
+while the original master and Divine Smite remain aggressive. Run the
+[operator bot lab](../../../docs/BLOCK-TARPIT-BOT-LAB.md) to compare all
+11 configurations in round-robin duels and solo survival; send the CSV
+for analysis. Both operator tests are isolated from player scores and
+matchmaking. No rankings or endurance results have been verified yet.

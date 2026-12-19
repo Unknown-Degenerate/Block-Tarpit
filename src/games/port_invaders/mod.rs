@@ -69,7 +69,10 @@ fn sprite(glyph:char,alternate:bool)->(&'static str,u8){
         'v'=>(if alternate{"\\/"}else{"<>"},82),
         'H'=>("[]",214),'h'=>("][",208),
         'r'=>(if alternate{"}{"}else{"{}"},201),
-        'O'=>(if alternate{"<>"}else{"()"},196),
+        'B'=>("!!",208),'V'=>("vv",147),'~'=>("..",240),'T'=>("><",213),
+        'M'=>("MM",196),'m'=>("==",196),'C'=>("CC",201),'c'=>("##",201),
+        '['=>("<<",196),']'=>(">>",196),'U'=>("<+",51),
+        '*'=>("**",208),'?'=>(" ?",213),
         '|'=>(" |",51),'!'=>(" !",196),
         '#'=>("##",40),'+'=>("++",76),'.'=>("..",142),
         _=>("  ",0),
@@ -77,9 +80,9 @@ fn sprite(glyph:char,alternate:bool)->(&'static str,u8){
 }
 fn draw(out:&mut impl Write,g:&Game,interactive:bool,notice:&str)->io::Result<()>{
     if interactive{write!(out,"\x1b[2J\x1b[H")?;}
-    writeln!(out,"PORT INVADERS")?;
+    if let Some((name,_))=g.boss_status(){writeln!(out,"PORT INVADERS | {}",name)?;}else{writeln!(out,"PORT INVADERS")?;}
     write!(out,"WAVE {}/{} {} | LIVES {} | SCORE {}",g.wave,WAVES,g.chapter(),g.lives,g.score)?;
-    if let Some(hp)=g.core_hp(){write!(out," | CORE {}",hp)?;}writeln!(out)?;
+    if let Some((_,hp))=g.boss_status(){write!(out," | BOSS HP {}",hp)?;}writeln!(out)?;
     write!(out,"SHIP COL {} | MOVES {} | SHOTS {} | PULSES {} | HOSTILES {}",g.x+1,g.moves,g.fired,g.pulses,g.enemies())?;
     writeln!(out)?;
     writeln!(out,"SHIELDS {} | LASER {}",g.shield_health(),if g.laser_ready(){"READY"}else{"RECHARGING"})?;
@@ -94,7 +97,7 @@ fn draw(out:&mut impl Write,g:&Game,interactive:bool,notice:&str)->io::Result<()
         writeln!(out,"|")?;
     }
     writeln!(out,"+{}+","-".repeat(WIDTH as usize*2))?;
-    writeln!(out,"/\\ YOU <> SCOUT [] ARMOR {{}} RELAY () CORE ## SHIELD | ! SHOTS")?;
+    writeln!(out,"/\\ YOU [] ARMOR !! BOMB .. CLOAK >< TRACK <+ REPAIR ## SHIELD")?;
     writeln!(out,"A/D MOVE  HOLD SPACE AUTO-FIRE  F FIRE  E PULSE  Q QUIT")?;
     writeln!(out,"{notice}")?;
     out.flush()
@@ -124,6 +127,8 @@ fn run_controlled(out:&mut impl Write,input:Receiver<u8>,rec:Option<&Recorder>,i
                 Event::Breach=>notice="Formation breached! Surviving hostiles regroup.",
                 Event::Wave=>notice="Wave cleared. Next formation incoming.",
                 Event::Pulse=>notice="Defensive pulse cleared nearby hostile shots.",
+                Event::Repair=>notice="Supply courier intercepted; damaged bunker repaired.",
+                Event::Boss=>notice="Capital ship destroyed; field repair awarded.",
             }
             if g.phase==Phase::Won{notice="CHALLENGE COMPLETE";}
             if g.phase==Phase::Lost{notice="NO LIVES LEFT";}
@@ -185,6 +190,6 @@ mod tests{
         let mut b=Vec::new();draw(&mut b,&Game::new(1),false,"Ready").unwrap();
         let s=String::from_utf8(b).unwrap();
         assert!(s.lines().count()<=24&&s.lines().all(|l|l.len()<=80)&&s.len()<8192);
-        assert!(s.contains("WAVE 1/18")&&s.contains("SHIP COL 20"));
+        assert!(s.contains("WAVE 1/30")&&s.contains("SHIP COL 20"));
     }
 }
