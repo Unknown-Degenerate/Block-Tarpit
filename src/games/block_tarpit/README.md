@@ -345,3 +345,16 @@ target/release/fail2play --benchmark block-tarpit --bots 8 --seconds 60
 
 See [local bot benchmarking](../../../docs/BOT-BENCHMARK.md) for private test rooms,
 per-game CPU reports and Docker resource limits.
+
+### Watch local bot battles
+
+```sh
+cargo build --release --locked
+FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game block-tarpit
+```
+
+The two styles may be `steady`, `hunter` or `seer`. Set `BOT_SEED=42`
+for a repeatable match. `BOT_KEY_MS` controls the delay between bot actions.
+Ctrl-C stops the spectator session; run `tput cnorm` if the cursor remains
+hidden. This is an operator-side exhibition, separate from live SSH matches
+and the headless CPU benchmark.

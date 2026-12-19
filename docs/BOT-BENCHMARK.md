@@ -1,8 +1,8 @@
 # Local bot load testing
 
 The CLI can launch user-selected numbers of locally controlled game sessions
-for each of the four native, non-roguelike games: Block-Tarpit, The Counter,
-Packet Paddle and Brute Force Bricks. Rogue Access, The Depths and NetHack
+for each of the five native, non-roguelike games: Block-Tarpit, The Counter,
+Packet Paddle, Brute Force Bricks and Packet Crossing. Rogue Access, The Depths and NetHack
 are deliberately excluded. No SSH client can invoke this mode: the SSH
 wrapper passes no arguments, and the benchmark rejects SSH_CONNECTION.
 
@@ -14,7 +14,7 @@ target/release/fail2play --benchmark all --bots 8 --seconds 60
 target/release/fail2play --benchmark block-tarpit --bots 16 --seconds 120
 ```
 
-`all` runs the four games in sequence, never concurrently. Counts from
+`all` runs the five games in sequence, never concurrently. Counts from
 1 to 256 and durations from 1 to 3600 seconds are supported; the OS/container
 may admit fewer threads. Use at least 5 seconds (prefer 60–120) to avoid
 measuring only the matchmaking introduction. For local shell testing over an already-authorized administrative SSH login,
@@ -53,6 +53,8 @@ load-generators, not guaranteed perfect puzzle solvers.
   a final unpaired bot plays the normal solo AI.
 - Brute Force Bricks: steering, serving, charge and laser activation under
   the real physics and frame pacing.
+- Packet Crossing: bounded time-expanded route planning and legal steps through
+  the live traffic model, using the normal renderer and 100 ms frame pacing.
 
 All test databases are private temporary files, removed at the end of each
 game. Score recording is disabled. Test users do not enter the production

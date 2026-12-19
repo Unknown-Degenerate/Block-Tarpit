@@ -17,7 +17,7 @@ def main():
         subprocess.run(cmd, env=env, check=True, timeout=60)
         reports = [json.loads(p.read_text()) for p in Path(tmp).glob("*.json")]
         assert {r["game"] for r in reports} == {
-            "block-tarpit", "the-counter", "packet-paddle", "brute-force-bricks"}
+            "block-tarpit", "the-counter", "packet-paddle", "brute-force-bricks", "packet-crossing"}
         for r in reports:
             assert r["requested_bots"] == r["started_bots"] == r["active_bots"] == 3, r
             assert r["worker_errors"] == r["spawn_failed"] == 0, r
@@ -31,7 +31,7 @@ def main():
         rejected = subprocess.run([str(BIN),"--benchmark","nethack","--bots","1"],
                                   env=env,capture_output=True)
         assert rejected.returncode != 0
-        print("PASS: four sequential three-bot benchmarks; valid CPU reports; SSH and roguelike rejection")
+        print("PASS: five sequential three-bot benchmarks; valid CPU reports; SSH and roguelike rejection")
 
 if __name__ == "__main__":
     main()

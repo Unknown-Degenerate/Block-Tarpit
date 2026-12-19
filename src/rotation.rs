@@ -66,6 +66,9 @@ mod tests {
         let seven=parse_schedule("block-tarpit\nrogue-access\nthe-counter\nthe-depths\nnethack\npacket-paddle\nbrute-force-bricks").unwrap();
         assert_eq!(select_daily(&seven,6*DAY),Some(GameId::BruteForceBricks));
         assert_eq!(select_daily(&seven,7*DAY),Some(GameId::BlockTarpit));
+        let eight=parse_schedule("block-tarpit\nrogue-access\nthe-counter\nthe-depths\nnethack\npacket-paddle\nbrute-force-bricks\npacket-crossing").unwrap();
+        assert_eq!(select_daily(&eight,7*DAY),Some(GameId::PacketCrossing));
+        assert_eq!(select_daily(&eight,8*DAY),Some(GameId::BlockTarpit));
     }
     #[test]
     fn single_game_test_schedule_is_fixed_across_days() {

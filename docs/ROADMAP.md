@@ -227,10 +227,20 @@ Validate the benchmark under the actual Docker quota and complete a real
 human campaign/boss before stable integration.
 See [bot benchmark guide](BOT-BENCHMARK.md).
 
+## Milestone 7 — Packet Crossing (v0.15.0 preview)
+
+Original 12-stage traffic avoidance campaign on `games/packet-crossing`.
+Three lives, progressively faster lanes, relay checkpoints, destination gates,
+independent scores, immediate controls and bounded local bot route planning.
+The branch pins Packet Crossing for testing and extends the sequential CPU
+benchmark to five non-roguelikes. 132 Rust tests and the local release build,
+all seven native-adapter PTY checks, eight legal bot campaigns and five
+three-bot benchmark runs passed. Docker SSH, resource ceilings and human
+balance remain pending. See [Packet Crossing README](../src/games/packet_crossing/README.md).
+
 ## Next milestones
 
-- `games/packet-crossing` (next),
-  `games/port-invaders`: implement one original
+- `games/port-invaders` (next): implement one original
   terminal title per branch, prioritizing deterministic time steps,
   accessible controls, original designs and bounded game state.
 - `games/brogue-ce` and `games/angband`: audit upstream licenses and
@@ -259,5 +269,5 @@ The eventual roster rotates every UTC day in its configured list order,
 not necessarily a fixed week. With eleven merged games the cycle is eleven
 days. Schedule changes are intentionally explicit builds, not live
 downloads. Stable main should receive each independently validated game. The current
-preview is pinned to Block-Tarpit; restore seven-game UTC rotation only
+preview is pinned to Packet Crossing; restore eight-game UTC rotation only
 after the release gates have been verified.
