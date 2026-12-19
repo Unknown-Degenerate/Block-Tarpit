@@ -1,6 +1,6 @@
 # Fail2Play — Block-Tarpit
 
-**v0.13.7 preview · Block-Tarpit defensive opponents**
+**v0.13.8 preview · Block-Tarpit defensive opponents**
 
 An original falling-block terminal game on an isolated SSH honeypot.
 The 10-column, 20-row well displays its bottom 16 rows, retaining the four
@@ -106,3 +106,6 @@ game mechanics, defensive opponents, formations and remaining validation.
 - [Packet Paddle](src/games/packet_paddle/README.md)
 - [Brute Force Bricks](src/games/brute_force_bricks/README.md)
 - [Roadmap and release gates](docs/ROADMAP.md)
+
+Survivor and Divine Smite now use a Seer-derived three-ply strategy. The
+operator bot lab compares configurable random-placement rates and historical baselines.

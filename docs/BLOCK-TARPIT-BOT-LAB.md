@@ -1,8 +1,8 @@
 # Block-Tarpit operator bot lab
 
-The new **survivor** test pilot favors a clean, low stack and preview
-lookahead over immediate attacks. Divine Smite retains its existing
-aggressive behavior and is still the final defensive opponent. Neither
+The **survivor** test pilot now uses a Seer-derived three-ply search.
+Divine Smite uses the same search with a victory-focused objective and
+a configurable random-placement rate. It remains the final defensive opponent. Neither
 operator test changes the live detector, creates a matchmaking entry,
 nor saves a player score.
 
@@ -37,15 +37,15 @@ The lab runs sequentially, without rendering, sleeping, or accessing
 match/score databases. It uses the shared game engine, including actual
 rotation, hidden rows, cascade gravity, scoring, attack cycle and garbage.
 
-The 11 configurations are:
+The 13 configurations are:
 
-- Spectator styles: steady, hunter and seer.
+- Spectator styles: steady, hunter, seer (diluted), and seer-pure (unchanged local baseline).
 - Defensive tiers 1–5, using their usual placement policies/cadences.
-- Divine Smite (tier 6), using its attack policy/cadence.
+- Divine Smite (tier 6), using the new search and existing cadence; divine-smite-legacy retains the old policy.
 - Master-pilot, using the live aggressive key planner.
 - Survivor, using the new endurance key planner.
 
-Each seed runs 11 solo trials and 66 unordered duels (including 11
+Each seed runs 13 solo trials and 91 unordered duels (including 13
 self-matches as a symmetry check). All start with identical piece-stream
 seeds within a pair; attacks generated at the same virtual time are
 exchanged together. All policies receive normal gravity. Defensive tier
@@ -55,13 +55,19 @@ the specified key interval. The lab does not apply the live detection
 system during isolated solo or paired trials; the live pilot command
 above evaluates that separately.
 
-The default three seeds therefore produce 231 trial rows. Virtual
+The default three seeds therefore produce 312 trial rows. Virtual
 elapsed time is measured independently of CPU or wall-clock runtime.
 For a shorter survey, use BOT_LAB_TRIALS=1 BOT_LAB_SECONDS=120.
 For sustained survival, increase BOT_LAB_SECONDS up to 3600. The time cap
 is an experiment boundary, never a win, death or in-game limit. Surviving
 bots are right-censored at the cap or at the opponent's top-out.
 BOT_LAB_SEED selects the first seed; BOT_LAB_KEY_MS accepts 20–250 ms.
+BOT_LAB_SEER_NOISE_PCT and BOT_LAB_SMITE_NOISE_PCT accept 0–100 (both default to 5).
+The rate is sampled once per piece; random decisions choose legal placements,
+not arbitrary keypresses. Zero disables dilution. The unchanged seer-pure
+and divine-smite-legacy baselines are never diluted. Both rates are saved
+in the CSV.
+
 The tournament may take significant CPU time depending on search depth
 and trial count. Ctrl-C stops it; completed rows are flushed immediately.
 
@@ -110,3 +116,29 @@ won all 30 duels. The live Survivor report recorded 310 rows, 806 pieces,
 72 seconds, two defensive waves entered and one survived. The new pacing
 is an experiment, not a demonstrated improvement. If endurance still fails,
 evaluate a Seer-derived survival policy while retaining Divine Smite as-is.
+
+
+### Adaptive-pacing report, 2026-12-19
+
+The later five-minute and one-hour CSVs again used the same three seeds.
+In the one-hour report, Seer won 28 of 30 cross-policy duels and reached
+the one-hour solo cap on every seed. Survivor won 22, lost six and drew
+two; its solo durations were 136.62, 718.25 and 16.15 seconds (median
+136.62 seconds). Pacing alone did not provide consistent endurance.
+
+### Three-ply successor
+
+Survivor and the new Divine Smite examine the active piece, the visible
+preview, and each of the seven possible third tetrominoes. The first two
+plies use bounded beams of six and two candidate placements; the third
+evaluates reachable landings, weighting the mean and worst-case outcome.
+They do not peek at the unseen piece stream. Survivor prioritizes a low,
+clean stack; Smite prioritizes victory without a specific quad preference.
+Survivor retains 55 ms solo and 20 ms duel action intervals. Smite retains
+its tier-six cadence. Both Smite and the original Seer have a default
+5% chance per newly placed piece to choose a random legal landing;
+seer-pure retains the original deterministic foresight as a local benchmark.
+
+The 5% rates are starting hypotheses, not measured optimal values. Run
+the new roster and compare noise rates, survival and CPU time before
+adjusting them. No new tournament was run during implementation.

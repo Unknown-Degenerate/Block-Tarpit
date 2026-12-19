@@ -6,7 +6,7 @@
 //! X, one per call to `Bot::act`.
 //!
 //! Watch two bots:   FAIL2PLAY_BOT_DUEL="seer hunter" fail2play --game block-tarpit
-//! Styles: steady | hunter | seer      (default: hunter hunter)
+//! Styles: steady | hunter | seer | seer-pure      (default: hunter hunter)
 //! Env:    BOT_KEY_MS=45 (delay per key), BOT_SEED=<u64>
 use super::garbage::Attack;
 use super::multiplayer::Rival;
@@ -56,6 +56,7 @@ impl Style {
         match n {
             "steady" => Style { name: "steady", w: Self::BASE, depth: 2, beam: 12, foresight: false },
             "seer" => Style { name: "seer", w: Self::HUNT, depth: 4, beam: 10, foresight: true },
+            "seer-pure" => Style { name: "seer-pure", w: Self::HUNT, depth: 4, beam: 10, foresight: true },
             _ => Style { name: "hunter", w: Self::HUNT, depth: 2, beam: 12, foresight: false },
         }
     }
@@ -231,24 +232,159 @@ fn plan(g: &Game, s: &Style) -> Option<Place> {
     frontier.into_iter().next().and_then(|n| n.first)
 }
 
+// Three-ply planning uses the current piece, the visible preview and a
+// uniform distribution of ALL seven possibilities for the unknown third.
+// It never reads Game::state or the hidden generator. Beam limits keep work
+// bounded even when many players are simultaneously playing.
+pub(super) const SEER_NOISE_PCT:u8=5;
+pub(super) const SMITE_NOISE_PCT:u8=5;
+const FIRST_BEAM:usize=6;
+const SECOND_BEAM:usize=2;
+const DEAD_VALUE:f64=-100_000.0;
+
+#[derive(Clone,Copy)]
+pub(super) enum Goal{Survive,Victory}
+impl Goal{
+    fn weights(self)->Weights{
+        match self{
+            Self::Survive=>Weights{height:-0.510066,holes:-0.65,bump:-0.184483,danger:-1.2,well:0.0,
+                lines:[0.0,0.760666,1.521332,2.281998,3.042664]},
+            // Reward the amount of pressure, not setting up quads specifically.
+            Self::Victory=>Weights{height:-0.510066,holes:-0.55,bump:-0.15,danger:-0.9,well:0.0,
+                lines:[0.0,0.76,2.5,4.0,5.5]},
+        }
+    }
+}
+struct Landing{
+    board:Board,bonds:Board,keys:std::collections::VecDeque<u8>,
+    reward:f64,position:f64,
+}
+fn next_pose(g:&Game,board:Board,bonds:Board,kind:usize)->Option<Game>{
+    let mut next=g.clone();
+    next.board=board;next.bonds=bonds;
+    let cells=SHAPES[kind].to_vec();
+    let w=1+cells.iter().map(|c|c.0).max().unwrap();
+    let bottom=cells.iter().map(|c|c.1).max().unwrap();
+    next.active=super::Piece{x:(WIDTH as i32-w)/2,y:VANISH_ROWS as i32-bottom,cells,kind};
+    next.dead=false;
+    next.fits(&next.active).then_some(next)
+}
+// Enumerate actual reachable rotation/shift routes. No simulated spawn or
+// draw of an unseen piece: drop_onto applies the real cascade rules to a copy.
+fn landings(g:&Game,w:&Weights)->Vec<Landing>{
+    if g.dead{return vec![];}
+    let mut out=Vec::new();
+    let mut seen=std::collections::HashSet::new();
+    for turns in [&b""[..],&b"w"[..],&b"z"[..],&b"ww"[..],&b"zz"[..]]{
+        let mut r=g.clone();
+        for &k in turns{if k==b'w'{r.rotate();}else{r.rotate_ccw();}}
+        let mut p=r.clone();
+        while p.shift(-1,0){}
+        loop{
+            let mut cells=p.active.cells.clone();cells.sort_unstable();
+            if seen.insert((p.active.x,p.active.y,cells)){
+                if let Some((board,bonds,cleared))=drop_onto(&p.board,&p.bonds,&p.active.cells,p.active.x,p.active.y){
+                    let f=features(&board);
+                    let mut keys:std::collections::VecDeque<u8>=turns.iter().copied().collect();
+                    let dx=p.active.x-r.active.x;
+                    keys.extend(std::iter::repeat_n(if dx<0{b'a'}else{b'd'},dx.unsigned_abs() as usize));
+                    keys.push_back(b'x');
+                    out.push(Landing{board,bonds,keys,reward:w.reward(cleared,f.max_h),position:w.position(&f)});
+                }
+            }
+            if !p.shift(1,0){break;}
+        }
+    }
+    out
+}
+fn rank_landing(a:&Landing,b:&Landing)->std::cmp::Ordering{
+    (b.reward+b.position).total_cmp(&(a.reward+a.position)).then_with(||a.keys.len().cmp(&b.keys.len()))
+}
+fn unknown_third(g:&Game,second:&Landing,w:&Weights)->f64{
+    let mut total=0.0;let mut worst=f64::INFINITY;
+    for kind in 0..SHAPES.len(){
+        let best=next_pose(g,second.board,second.bonds,kind).and_then(|p|{
+            landings(&p,w).into_iter().map(|l|l.reward+l.position).max_by(f64::total_cmp)
+        }).unwrap_or(DEAD_VALUE);
+        total+=best;worst=worst.min(best);
+    }
+    // A little downside weighting avoids placements that are fatal only
+    // when one particular tetromino arrives.
+    0.8*total/SHAPES.len() as f64+0.2*worst
+}
+pub(super) fn three_ply_keys(g:&Game,goal:Goal)->std::collections::VecDeque<u8>{
+    let w=goal.weights();
+    let mut first=landings(g,&w);
+    if first.is_empty(){return [b'x'].into();}
+    // Never prune a move solely because it has an immediate lower score
+    // when the other moves already block the known preview's spawn.
+    first.retain(|l|next_pose(g,l.board,l.bonds,g.next_kind).is_some());
+    if first.is_empty(){return [b'x'].into();}
+    first.sort_by(rank_landing);first.truncate(FIRST_BEAM);
+    let mut best=(f64::NEG_INFINITY,0usize);
+    for (i,l) in first.iter().enumerate(){
+        let Some(p)=next_pose(g,l.board,l.bonds,g.next_kind)else{continue};
+        let mut second=landings(&p,&w);second.sort_by(rank_landing);second.truncate(SECOND_BEAM);
+        let value=second.iter().map(|s|l.reward+s.reward+unknown_third(g,s,&w))
+            .max_by(f64::total_cmp).unwrap_or(DEAD_VALUE);
+        if value>best.0{best=(value,i);}
+    }
+    first.swap_remove(best.1).keys
+}
+pub(super) fn random_landing(g:&Game,rng:&mut u64)->Option<std::collections::VecDeque<u8>>{
+    let mut choices=landings(g,&Style::BASE);
+    // Random legal placement, not intentional immediate self-destruction.
+    choices.retain(|l|next_pose(g,l.board,l.bonds,g.next_kind).is_some());
+    if choices.is_empty(){return None;}
+    let i=(random_word(rng)%choices.len() as u64) as usize;
+    Some(choices.swap_remove(i).keys)
+}
+fn random_word(rng:&mut u64)->u64{
+    *rng=(*rng).max(1);
+    *rng^=*rng<<13;*rng^=*rng>>7;*rng^=*rng<<17;*rng
+}
+pub(super) fn noise_roll(rng:&mut u64,pct:u8)->bool{
+    pct>=100||(pct>0&&random_word(rng)%100<u64::from(pct))
+}
+pub(super) fn apply_key(g:&mut Game,k:u8)->u32{
+    match k {b'a'=>{g.shift(-1,0);0},b'd'=>{g.shift(1,0);0},b'w'=>{g.rotate();0},
+        b'z'=>{g.rotate_ccw();0},_=>g.drop_piece()}
+}
+
 pub struct Bot {
     style: Style,
     plan: Option<(u64, Place)>,
     rotated: usize,
+    noise_pct:u8,
+    noise_piece:Option<(u64,bool)>,
+    random_keys:std::collections::VecDeque<u8>,
+    rng:u64,
 }
 
 impl Bot {
+    #[cfg(test)]
     pub fn new(style: Style) -> Self {
-        Self { style, plan: None, rotated: 0 }
+        Self::seeded(style,1,if style.name=="seer"{SEER_NOISE_PCT}else{0})
+    }
+    pub(super) fn seeded(style:Style,seed:u64,noise_pct:u8)->Self{
+        Self {style,plan:None,rotated:0,noise_pct,noise_piece:None,random_keys:Default::default(),rng:(seed^0x94D049BB133111EB).max(1)}
     }
     /// Call when the board changed under the active piece (incoming garbage).
     pub fn invalidate(&mut self) {
-        self.plan = None;
+        self.plan = None;self.random_keys.clear();
     }
     /// Performs exactly one key action. Returns the key and lines cleared.
     pub fn act(&mut self, g: &mut Game) -> (u8, u32) {
         if g.dead {
             return (0, 0);
+        }
+        if self.noise_piece.is_none_or(|(piece,_)|piece!=g.placed){
+            self.noise_piece=Some((g.placed,noise_roll(&mut self.rng,self.noise_pct)));
+            self.random_keys.clear();
+        }
+        if self.noise_piece.is_some_and(|(_,random)|random){
+            if self.random_keys.is_empty(){self.random_keys=random_landing(g,&mut self.rng).unwrap_or_default();}
+            if let Some(k)=self.random_keys.pop_front(){self.plan=None;return (k,apply_key(g,k));}
         }
         let stale = match &self.plan {
             Some((placed, _)) => *placed != g.placed,
@@ -331,7 +467,8 @@ pub fn run_duel(
     b.versus = true;
     a.reset_attack_cycle();
     b.reset_attack_cycle();
-    let (mut ba, mut bb) = (Bot::new(sa), Bot::new(sb));
+    let (mut ba, mut bb) = (Bot::seeded(sa,seed,if sa.name=="seer"{SEER_NOISE_PCT}else{0}),
+        Bot::seeded(sb,seed.rotate_left(29)^0xD1B5_4A32_D192_ED03,if sb.name=="seer"{SEER_NOISE_PCT}else{0}));
     let tick = TICK.as_millis() as u64;
     let (mut ca, mut cb) = (Clock { t: 0, next: tick }, Clock { t: 0, next: tick });
     let mut quads = [0u64; 2];
@@ -438,6 +575,26 @@ mod tests {
         (g.rows, quads, g.dead)
     }
 
+    #[test]
+    fn three_ply_ignores_hidden_rng_and_uses_legal_routes(){
+        let a=Game::new(17);let mut b=a.clone();b.state=99;
+        for goal in [Goal::Survive,Goal::Victory]{
+            let keys=three_ply_keys(&a,goal);
+            assert_eq!(keys,three_ply_keys(&b,goal));
+            assert_eq!(keys.back(),Some(&b'x'));
+            let mut g=a.clone();
+            for k in keys{apply_key(&mut g,k);}
+            assert_eq!(g.placed,1);assert!(!g.dead);assert!(g.fits(&g.active));
+        }
+    }
+    #[test]
+    fn seeded_noise_extremes_and_legal_random_route(){
+        let mut rng=17;assert!(!noise_roll(&mut rng,0));assert!(noise_roll(&mut rng,100));
+        let mut a=Game::new(17);let mut b=a.clone();
+        let mut x=Bot::seeded(Style::by_name("seer"),19,100);let mut y=Bot::seeded(Style::by_name("seer"),19,100);
+        for _ in 0..16{if a.placed>0{break;}assert_eq!(x.act(&mut a),y.act(&mut b));}
+        assert_eq!(a.board,b.board);assert_eq!(a.placed,1);assert!(!a.dead);
+    }
     #[test]
     fn steady_bot_survives_and_clears_lines_solo() {
         let (lines, _, dead) = solo(Style::by_name("steady"), 12345, 400);

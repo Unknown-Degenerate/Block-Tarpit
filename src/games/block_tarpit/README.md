@@ -1,10 +1,10 @@
-# Block-Tarpit — v0.13.6 preview
+# Block-Tarpit — enhanced cascade preview
 
 An original falling-block terminal game in Fail2Play. Play on a 10 × 20
 well (16 visible rows plus four hidden rows) with the seven tetrominoes, next-piece preview, piece statistics, score,
 and row counter. The displayed milestone is **2000 rows for release**.
-The row counter continues past 2000 without automatic completion or a
-time limit. Play ends on game over, voluntary exit, disconnect or failed
+The row counter continues past 2000 with no automatic completion or time
+limit. Play ends only on game over, voluntary exit, disconnect or failed
 output; gameplay never grants a host shell.
 
 ## Playfield and vanish zone
@@ -38,7 +38,7 @@ rows are not discarded or shown in the opponent's terminal view.
 For background on the general concept, see
 [TetrisWiki — Playfield](https://tetris.wiki/Playfield#Vanish_zone).
 
-The first and every subsequent frame begins with `ACCESS VERIFICATION`
+The first and every subsequent gameplay frame begins with `ACCESS VERIFICATION`
 in solo play, during the challenger introduction, and during duels.
 The opening screen and recurring header do not display the project or game name.
 
@@ -66,7 +66,7 @@ From the Fail2Play repository root:
 cargo run --release -- --game block-tarpit
 ```
 
-The v0.13.6 preview temporarily pins `rotation.conf` to Block-Tarpit
+The dedicated Block-Tarpit branch can pin `rotation.conf` to Block-Tarpit
 for testing. Rebuild/recreate the isolated SSH service and verify the active
 title before connecting:
 
@@ -106,19 +106,20 @@ unpaired players can form independent matches.
 | Exactly 4 (fourth in cycle) | One original special formation |
 | 5–20 | One special formation with exactly as many rows as cleared |
 
-Only exactly four total cleared rows advance the quad cycle. Larger
-cascades always send an exact-height special and neither advance nor reset
-that counter. Solo clears do not count; new matches reset the cycle.
+Only exactly four total cleared rows advance the quad cycle. A larger
+cascade always sends an exact-height special and neither advances nor resets
+that counter. Solo clears do not count. Each duel has an independent cycle.
 
 ### Quad-triggered cascade
 
-A direct clear of at least four rows enables fragment gravity for that
-lock. Surviving connected fragments of each piece fall as rigid groups;
-unrelated blocks never fuse. Garbage row segments remain connected
-across their solid cells. Hidden rows participate. Additional completed
-rows clear and settle until stable. Smaller clears retain ordinary
-row-shift gravity. Every cleared row scores and counts toward release;
-the entire chain generates one attack based on total rows.
+A direct clear of at least four rows activates recursive gravity for that
+lock. Surviving connected fragments of each original piece settle as
+rigid groups; unrelated blocks do not fuse. Cleared cells sever bonds.
+Garbage row segments remain connected across their solid cells. Gravity
+also includes the hidden four rows. Any additional complete rows clear
+and settle again until stable. One-to-three-row clears retain ordinary
+row-shift gravity. Every cleared row scores and counts toward the release
+challenge; the entire chain generates one attack based on its total rows.
 
 Ordinary garbage rows have a single randomly positioned hole. Garbage rises
 from the bottom and can cause a top-out. The receiving game chooses a
@@ -137,10 +138,10 @@ special layout can be received twice in succession in one game, including
 when multiple special attacks arrive together or ordinary rows arrive in
 between. Formation 10 is one possible random selection, not a guaranteed
 attack. Eligibility is checked again before each incoming special attack.
-Cascade attacks repeat or truncate the selected motif to exactly the
-cleared height. Formation 10 additionally requires at least eight cascade
-rows. A bounded transaction queues exact cascade heights independently of
-ordinary and four-quad attacks. Existing match registries migrate in place;
+A cascade repeats or truncates the selected motif to its exact cleared
+height; formation 10 additionally requires at least eight cascade rows.
+A bounded transaction queues exact cascade heights separately from ordinary
+and legacy four-quad attacks. Existing match registries migrate in place;
 restart all game instances together. High-score storage is unchanged.
 
 ## Bots and superhuman-play protection
@@ -155,8 +156,10 @@ The session displays defensive warnings and returns to ordinary gameplay
 after the challenge. Players can quit at any time. This protection is a
 game mechanic, not proof of cheating, a ban or an authentication decision.
 
-Operators can also watch independent bot-versus-bot exhibitions; see the
-command below.
+Operators can also watch independent bot-versus-bot exhibitions and run
+local CPU load tests; see the commands below.
+For potential multiplayer latency improvements, see the
+[rollback netcode assessment](../../../docs/BLOCK-TARPIT-NETCODE.md).
 
 ## Quad-clear garbage formations
 
@@ -278,11 +281,7 @@ volume: do not use `docker compose down -v`. If using a custom local
 match database, use a fresh database path with the new build. Historic
 scores remain available, but the hidden buffer changes gameplay difficulty.
 
-## Validation status — v0.13.6 preview
-
-The preceding v0.13.5 preview passed 130 Rust tests, release build,
-seven local native-game PTY checks, private master-pilot PTY test and
-garbage formation regressions passed for this branch.
+## Validation status
 
 - [x] Automated checks for defensive waves, master opponent, warning display,
   real-duel precedence and legal opponent movement.
@@ -307,29 +306,43 @@ python3 tests/test_live_keypress.py --ssh block-tarpit
 python3 tests/test_duel_ssh.py
 ```
 
-## Watch local bot battles
+## Operator CPU load test
+
+```sh
+target/release/fail2play --benchmark block-tarpit --bots 8 --seconds 60
+```
+
+See [local bot benchmarking](../../../docs/BOT-BENCHMARK.md) for private test rooms,
+per-game CPU reports and Docker resource limits.
+
+### Watch local bot battles
 
 ```sh
 cargo build --release --locked
 FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game block-tarpit
 ```
 
-The two styles may be `steady`, `hunter` or `seer`. Set `BOT_SEED=42`
+The two styles may be `steady`, `hunter`, `seer` or `seer-pure`. Set `BOT_SEED=42`
 for a repeatable match. `BOT_KEY_MS` controls the delay between bot actions.
 Ctrl-C stops the spectator session; run `tput cnorm` if the cursor remains
 hidden. This is an operator-side exhibition, separate from live SSH matches
 and the headless CPU benchmark.
 
 
-### Test the live detector with the master pilot (local only)
+### Exercise superhuman-play protection with a master pilot (local only)
 
 ```sh
 FAIL2PLAY_MASTER_TEST=1 target/release/fail2play --game block-tarpit
-python3 tests/test_block_tarpit_master_pty.py
 ```
 
-The master pilot uses ordinary key actions and the real detector; it
-does not force any warning, join matchmaking or save scores. Ctrl-C quits.
+A master pilot plays using the ordinary actions and live clock. The detector,
+rather than a forced flag, decides when defensive opponents appear.
+The test uses a private session, does not join human matchmaking, and
+never writes scores. Ctrl-C quits.
+
+```sh
+python3 tests/test_block_tarpit_master_pty.py
+```
 
 
 ### Survival-focused pilot and all-bot evaluation
@@ -338,11 +351,15 @@ does not force any warning, join matchmaking or save scores. Ctrl-C quits.
 BOT_SEED=17 FAIL2PLAY_SURVIVOR_TEST=1 target/release/fail2play --game block-tarpit
 ```
 
-This separate endurance pilot favors safe placements and preview lookahead
-while the original master and Divine Smite remain aggressive. Run the
+This endurance pilot uses a Seer-derived three-ply strategy. Divine Smite
+now uses the same search with a victory-focused objective. Run the
 [operator bot lab](../../../docs/BLOCK-TARPIT-BOT-LAB.md) to compare all
-11 configurations in round-robin duels and solo survival. Send its CSV
-for analysis. Private pilots never write player scores or join matchmaking.
-Endurance rankings have not been measured yet.
+13 configurations in round-robin duels and solo survival; send the CSV
+for analysis. Both operator tests are isolated from player scores and
+matchmaking. Historical operator results are documented in the bot lab; the new strategy still needs tournament validation.
 
-The local Survivor pilot slows down during solo play and accelerates during defensive duels. See [the bot lab](../../../docs/BLOCK-TARPIT-BOT-LAB.md).
+The local Survivor test pilot now slows down in solo play and accelerates during defensive duels. See [the bot lab](../../../docs/BLOCK-TARPIT-BOT-LAB.md) for evaluation commands.
+
+Survivor evaluates the current piece, preview and all seven possible third
+pieces. Divine Smite and Seer use 5% random legal placements by default.
+The local bot lab exposes adjustable rates and undiluted historical baselines.

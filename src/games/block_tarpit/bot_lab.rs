@@ -4,30 +4,31 @@ use super::{bot,defense,garbage::Attack,Game,TICK};
 use std::{collections::VecDeque,fs::OpenOptions,io::{self,BufWriter,Write},path::Path,time::Instant};
 
 #[derive(Clone,Copy)]
-enum Kind { Spectator(&'static str), Tier(u8), Master, Survivor }
-const KINDS:[Kind;11]=[
-    Kind::Spectator("steady"),Kind::Spectator("hunter"),Kind::Spectator("seer"),
+enum Kind { Spectator(&'static str), Tier(u8), LegacySmite, Master, Survivor }
+const KINDS:[Kind;13]=[
+    Kind::Spectator("steady"),Kind::Spectator("hunter"),Kind::Spectator("seer"),Kind::Spectator("seer-pure"),
     Kind::Tier(1),Kind::Tier(2),Kind::Tier(3),Kind::Tier(4),Kind::Tier(5),Kind::Tier(6),
-    Kind::Master,Kind::Survivor,
+    Kind::LegacySmite,Kind::Master,Kind::Survivor,
 ];
 impl Kind{
     fn name(self)->&'static str{match self{
         Self::Spectator(s)=>s,Self::Tier(1)=>"defense-1",Self::Tier(2)=>"defense-2",
         Self::Tier(3)=>"defense-3",Self::Tier(4)=>"defense-4",Self::Tier(5)=>"defense-5",
         Self::Tier(6)=>"divine-smite",Self::Tier(_)=>unreachable!(),
-        Self::Master=>"master-pilot",Self::Survivor=>"survivor",
+        Self::LegacySmite=>"divine-smite-legacy",Self::Master=>"master-pilot",Self::Survivor=>"survivor",
     }}
 }
 struct Arena{
     game:Game,kind:Kind,spectator:Option<bot::Bot>,keys:VecDeque<u8>,
-    planned:u64,rng:u64,next_action:u64,next_gravity:u64,key_ms:u64,
+    planned:u64,planned_y:i32,rng:u64,next_action:u64,next_gravity:u64,key_ms:u64,noise:u8,
     quads:u64,garbage_rows:u64,patterns:u64,cascade_rows:u64,
 }
 impl Arena{
-    fn new(kind:Kind,seed:u64,duel:bool,key_ms:u64)->Self{
+    fn new(kind:Kind,seed:u64,duel:bool,key_ms:u64,seer_noise:u8,smite_noise:u8)->Self{
         let mut game=Game::new(seed);game.versus=duel;
-        Self{game,kind,spectator:match kind{Kind::Spectator(s)=>Some(bot::Bot::new(bot::Style::by_name(s))),_=>None},
-            keys:VecDeque::new(),planned:u64::MAX,rng:seed.max(1),next_action:match kind{Kind::Tier(t)=>defense::INTERVALS[t as usize-1],_=>0},
+        let noise=match kind{Kind::Spectator("seer")=>seer_noise,Kind::Tier(6)=>smite_noise,_=>0};
+        Self{game,kind,noise,spectator:match kind{Kind::Spectator(s)=>Some(bot::Bot::seeded(bot::Style::by_name(s),seed,noise)),_=>None},
+            keys:VecDeque::new(),planned:u64::MAX,planned_y:i32::MIN,rng:if matches!(kind,Kind::Tier(6)){(seed^0xD1B54A32D192ED03).max(1)}else{seed.max(1)},next_action:match kind{Kind::Tier(t)=>defense::INTERVALS[t as usize-1],Kind::LegacySmite=>defense::INTERVALS[5],_=>0},
             next_gravity:TICK.as_millis() as u64,key_ms:if matches!(kind,Kind::Survivor){super::survivor_interval(duel).as_millis() as u64}else{key_ms},quads:0,garbage_rows:0,patterns:0,cascade_rows:0}
     }
     fn next(&self)->u64{self.next_action.min(self.next_gravity)}
@@ -59,12 +60,16 @@ impl Arena{
             }
             Kind::Tier(t)=>{
                 self.next_action=now+defense::INTERVALS[t as usize-1];
-                defense::place_for_tier(&mut self.game,t,&mut self.rng)
+                defense::place_for_tier_with_noise(&mut self.game,t,&mut self.rng,self.noise)
+            }
+            Kind::LegacySmite=>{
+                self.next_action=now+defense::INTERVALS[5];
+                defense::place_for_tier_legacy(&mut self.game,6,&mut self.rng)
             }
             Kind::Master|Kind::Survivor=>{
                 self.next_action=now+self.key_ms;
-                if self.planned!=self.game.placed||self.keys.is_empty(){
-                    self.planned=self.game.placed;
+                if self.planned!=self.game.placed||self.keys.is_empty()||matches!(self.kind,Kind::Survivor)&&self.planned_y!=self.game.active.y{
+                    self.planned_y=self.game.active.y;self.planned=self.game.placed;
                     self.keys=if matches!(self.kind,Kind::Survivor){defense::survivor_keys(&self.game)}
                         else{defense::plan_keys(&self.game,true)};
                 }
@@ -80,7 +85,7 @@ impl Arena{
     fn receive(&mut self,attack:Attack){
         if !self.game.dead&&!attack.is_empty(){self.game.add_garbage(attack);self.invalidate();}
     }
-    fn action_ms(&self)->u64{match self.kind{Kind::Tier(t)=>defense::INTERVALS[t as usize-1],_=>self.key_ms}}
+    fn action_ms(&self)->u64{match self.kind{Kind::Tier(t)=>defense::INTERVALS[t as usize-1],Kind::LegacySmite=>defense::INTERVALS[5],_=>self.key_ms}}
     fn fields(&self)->String{
         format!("{},{},{},{},{},{},{},{}",self.game.placed,self.game.rows,self.game.score(),
             self.quads,self.garbage_rows,self.patterns,self.cascade_rows,self.game.dead)
@@ -99,10 +104,12 @@ pub(super) fn run(path:&Path)->io::Result<()>{
     let seconds=limit("BOT_LAB_SECONDS",300,1,3600)?;
     let key_ms=limit("BOT_LAB_KEY_MS",45,20,250)?;
     let first_seed=limit("BOT_LAB_SEED",17,1,u64::MAX)?;
+    let seer_noise=limit("BOT_LAB_SEER_NOISE_PCT",u64::from(bot::SEER_NOISE_PCT),0,100)? as u8;
+    let smite_noise=limit("BOT_LAB_SMITE_NOISE_PCT",u64::from(bot::SMITE_NOISE_PCT),0,100)? as u8;
     let cap=seconds*1000;
     let file=OpenOptions::new().write(true).create_new(true).open(path)?;
     let mut report=BufWriter::new(file);
-    writeln!(report,"mode,seed,a,b,outcome,virtual_ms,key_ms,limit_ms,wall_ms,a_pieces,a_rows,a_score,a_quads,a_ordinary_sent,a_specials_sent,a_cascade_rows_sent,a_topout,b_pieces,b_rows,b_score,b_quads,b_ordinary_sent,b_specials_sent,b_cascade_rows_sent,b_topout,a_action_ms,b_action_ms")?;
+    writeln!(report,"mode,seed,a,b,outcome,virtual_ms,key_ms,limit_ms,wall_ms,a_pieces,a_rows,a_score,a_quads,a_ordinary_sent,a_specials_sent,a_cascade_rows_sent,a_topout,b_pieces,b_rows,b_score,b_quads,b_ordinary_sent,b_specials_sent,b_cascade_rows_sent,b_topout,a_action_ms,b_action_ms,a_noise_pct,b_noise_pct")?;
     report.flush()?;
     let total=trials*(KINDS.len()*(KINDS.len()+1)/2+KINDS.len()) as u64;
     let mut completed=0;
@@ -110,19 +117,19 @@ pub(super) fn run(path:&Path)->io::Result<()>{
         let seed=first_seed.wrapping_add(trial.wrapping_mul(7919)).max(1);
         for (i,&kind) in KINDS.iter().enumerate(){
             let start=Instant::now();
-            let mut a=Arena::new(kind,seed,false,key_ms);
+            let mut a=Arena::new(kind,seed,false,key_ms,seer_noise,smite_noise);
             let mut now=0;
             while !a.game.dead && a.next()<cap {now=a.next();let _=a.step(now);}
             if !a.game.dead{now=cap;}
             let outcome=if a.game.dead{"topout"}else{"time-limit"};
-            writeln!(report,"solo,{},{},,{},{},{},{},{},{},{},{},",seed,kind.name(),outcome,now,key_ms,cap,start.elapsed().as_millis(),a.fields(),["";8].join(","),a.action_ms())?;
+            writeln!(report,"solo,{},{},,{},{},{},{},{},{},{},{},,{},",seed,kind.name(),outcome,now,key_ms,cap,start.elapsed().as_millis(),a.fields(),["";8].join(","),a.action_ms(),a.noise)?;
             report.flush()?;
             completed+=1;eprintln!("[{completed}/{total}] solo {} seed {seed}: {outcome} at {now}ms",kind.name());
             for &other in &KINDS[i..]{
                 let start=Instant::now();
                 // Identical seeds, synchronous exchange, no first-seat advantage.
-                let mut a=Arena::new(kind,seed,true,key_ms);
-                let mut b=Arena::new(other,seed,true,key_ms);
+                let mut a=Arena::new(kind,seed,true,key_ms,seer_noise,smite_noise);
+                let mut b=Arena::new(other,seed,true,key_ms,seer_noise,smite_noise);
                 let mut now=0;
                 while !a.game.dead&&!b.game.dead&&a.next().min(b.next())<cap{
                     now=a.next().min(b.next());
@@ -136,7 +143,7 @@ pub(super) fn run(path:&Path)->io::Result<()>{
                     (true,true)=>"double-topout",(true,false)=>"b-wins",(false,true)=>"a-wins",
                     (false,false)=>{now=cap;"time-limit"}
                 };
-                writeln!(report,"duel,{},{},{},{},{},{},{},{},{},{},{},{}",seed,kind.name(),other.name(),outcome,now,key_ms,cap,start.elapsed().as_millis(),a.fields(),b.fields(),a.action_ms(),b.action_ms())?;
+                writeln!(report,"duel,{},{},{},{},{},{},{},{},{},{},{},{},{},{}",seed,kind.name(),other.name(),outcome,now,key_ms,cap,start.elapsed().as_millis(),a.fields(),b.fields(),a.action_ms(),b.action_ms(),a.noise,b.noise)?;
                 report.flush()?;
                 completed+=1;eprintln!("[{completed}/{total}] {} vs {} seed {seed}: {outcome} at {now}ms",kind.name(),other.name());
             }

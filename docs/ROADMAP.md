@@ -286,3 +286,9 @@ after the release gates have been verified.
 ### v0.13.7 — Survivor adaptive pacing
 
 - Slower solo test, faster defensive duel input. Operator tournament baseline analyzed; new results pending. No production tier changes.
+
+### Block-Tarpit v0.13.8
+
+Seer-derived three-ply Survivor and Divine Smite; initial 5% random legal
+placements for Smite and Seer, with historical baselines in the bot lab.
+Focused strategy tests passed in integration; new tournament pending.
