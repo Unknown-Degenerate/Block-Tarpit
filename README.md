@@ -7,9 +7,6 @@ honeypot. Up to eight visitors share one room, push crates onto targets, and
 advance together through **474 original levels**. Progress is stored in SQLite
 and survives everyone disconnecting, and even container recreation.
 
-Like every Fail2Play title it is a decoy game: finishing it, or any score, never
-grants a shell or any real access. No commercial levels, artwork or code are
-used.
 
 ## Contents
 
