@@ -74,6 +74,15 @@ mod tests {
         assert_eq!(select_daily(&nine,9*DAY),Some(GameId::BlockTarpit));
     }
     #[test]
+    fn eleven_game_cycle_and_boundaries(){
+        let roster=parse_schedule("block-tarpit\nrogue-access\nthe-counter\nthe-depths\nnethack\npacket-paddle\nbrute-force-bricks\npacket-crossing\nport-invaders\nbrogue-ce\nangband").unwrap();
+        assert_eq!(roster.len(),11);
+        for day in 0..44u64{
+            let expected=roster[day as usize%11];
+            for second in [0,1,DAY/2,DAY-1]{assert_eq!(select_daily(&roster,day*DAY+second),Some(expected));}
+        }
+    }
+    #[test]
     fn single_game_test_schedule_is_fixed_across_days() {
         let roster=parse_schedule("block-tarpit\n# rogue-access").unwrap();
         for day in 0..365 {

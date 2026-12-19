@@ -320,9 +320,8 @@ human-duel precedence and defensive bots remain.
 The eventual roster rotates every UTC day in its configured list order,
 not necessarily a fixed week. With eleven merged games the cycle is eleven
 days. Schedule changes are intentionally explicit builds, not live
-downloads. Stable main should receive each independently validated game. The current
-preview is pinned to Port Invaders; restore nine-game UTC rotation only
-after the release gates have been verified.
+downloads. Stable main should receive each independently validated game. The integration candidate lists all eleven IDs; dedicated development
+branches pin the game under test. Promote only after release gates pass.
 
 ### v0.17.0 — Brogue CE adapter preview
 
@@ -335,3 +334,11 @@ after the release gates have been verified.
 - Pinned 4.2.5 curses build, private resource aliases and score parsing; both external games retain separate adapters and README files.
 - Native engine build, complete campaign, SSH movement, isolation and score import remain release gates.
 - Test roster pins angband.
+
+### Eleven-game integration candidate
+
+The full UTC schedule is implemented in the integration branch. The
+readiness audit and Minecraft deployment instructions are in
+[RELEASE-REVIEW.md](RELEASE-REVIEW.md) and
+[MINECRAFT-HOST-DEPLOYMENT.md](MINECRAFT-HOST-DEPLOYMENT.md). Do not merge to
+main until the listed gates pass. The original per-game documentation is retained.
