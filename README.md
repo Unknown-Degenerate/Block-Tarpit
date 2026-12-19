@@ -6,6 +6,21 @@ Rogue Access, an original procedural dungeon game.
 A decoy banner presents the puzzle as an interactive shell-access challenge.
 No performance, password, session argument, or command can grant shell access.
 
+## Low CPU usage
+
+Benchmarks of v0.14.0 on a 22-logical-CPU host with 32 simultaneous bots per game:
+
+| Game | Average host CPU |
+|---|---:|
+| Block-Tarpit | 0.31% |
+| The Counter | 0.37% |
+| Packet Paddle | 0.37% |
+| Brute Force Bricks | 0.19% |
+
+All 28 benchmarks passed without worker errors. Even the highest workload
+consumed less than 3.8% of the container's allocated CPU budget.
+Measurements exclude SSH transport and high-score writes.
+
 ## Daily game dispatcher
 
 `rotation.conf` lists the installed game IDs in selection order. At each UTC
