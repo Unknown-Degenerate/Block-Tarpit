@@ -1,4 +1,4 @@
-# Block-Tarpit — v0.13.5 preview
+# Block-Tarpit — v0.13.6 preview
 
 An original falling-block terminal game in Fail2Play. Play on a 10 × 20
 well (16 visible rows plus four hidden rows) with the seven tetrominoes, next-piece preview, piece statistics, score,
@@ -66,7 +66,7 @@ From the Fail2Play repository root:
 cargo run --release -- --game block-tarpit
 ```
 
-The v0.13.5 preview temporarily pins `rotation.conf` to Block-Tarpit
+The v0.13.6 preview temporarily pins `rotation.conf` to Block-Tarpit
 for testing. Rebuild/recreate the isolated SSH service and verify the active
 title before connecting:
 
@@ -278,9 +278,10 @@ volume: do not use `docker compose down -v`. If using a custom local
 match database, use a fresh database path with the new build. Historic
 scores remain available, but the hidden buffer changes gameplay difficulty.
 
-## Validation status — v0.13.5 preview
+## Validation status — v0.13.6 preview
 
-130 Rust tests, release build, seven local native-game PTY checks, private master-pilot PTY test and
+The preceding v0.13.5 preview passed 130 Rust tests, release build,
+seven local native-game PTY checks, private master-pilot PTY test and
 garbage formation regressions passed for this branch.
 
 - [x] Automated checks for defensive waves, master opponent, warning display,
@@ -329,3 +330,17 @@ python3 tests/test_block_tarpit_master_pty.py
 
 The master pilot uses ordinary key actions and the real detector; it
 does not force any warning, join matchmaking or save scores. Ctrl-C quits.
+
+
+### Survival-focused pilot and all-bot evaluation
+
+```sh
+BOT_SEED=17 FAIL2PLAY_SURVIVOR_TEST=1 target/release/fail2play --game block-tarpit
+```
+
+This separate endurance pilot favors safe placements and preview lookahead
+while the original master and Divine Smite remain aggressive. Run the
+[operator bot lab](../../../docs/BLOCK-TARPIT-BOT-LAB.md) to compare all
+11 configurations in round-robin duels and solo survival. Send its CSV
+for analysis. Private pilots never write player scores or join matchmaking.
+Endurance rankings have not been measured yet.

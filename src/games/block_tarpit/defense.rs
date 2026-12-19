@@ -69,7 +69,7 @@ impl Notice {
     }
 }
 
-const INTERVALS:[u64;6]=[1900,1300,900,600,380,180];
+pub(super) const INTERVALS:[u64;6]=[1900,1300,900,600,380,180];
 pub(super) struct Bot {
     pub game:Game,
     pub tier:u8,
@@ -100,25 +100,27 @@ impl Bot {
         self.next=now+Duration::from_millis(INTERVALS[self.tier as usize-1]);
         Some(self.place())
     }
-    fn place(&mut self)->u32 {
-        let master=self.tier==6;
-        let mut options=candidates(&self.game,master);
-        if options.is_empty(){return self.game.drop_piece();}
+    fn place(&mut self)->u32 {place_for_tier(&mut self.game,self.tier,&mut self.rng)}
+}
+
+pub(super) fn place_for_tier(game:&mut Game,tier:u8,rng:&mut u64)->u32 {
+        let master=tier==6;
+        let mut options=candidates(game,master);
+        if options.is_empty(){return game.drop_piece();}
         options.sort_by_key(|c|std::cmp::Reverse(c.value));
         let index=if master {
             // Two-piece lookahead uses only the ordinary next-piece preview.
             master_index(&options)
         }else{
-            self.rng^=self.rng<<13;self.rng^=self.rng>>7;self.rng^=self.rng<<17;
+            *rng^=*rng<<13;*rng^=*rng>>7;*rng^=*rng<<17;
             // Lower tiers occasionally select a weaker safe placement.
-            let alternatives=match self.tier {1=>4,2=>3,3=>2,_=>1};
+            let alternatives=match tier {1=>4,2=>3,3=>2,_=>1};
             let safe=options.iter().take(alternatives).take_while(|c|!c.game.dead && c.value>=options[0].value-25).count().max(1);
-            if self.rng%4==0 {(self.rng as usize)%safe}else{0}
+            if *rng%4==0 {(*rng as usize)%safe}else{0}
         };
         let picked=options.swap_remove(index);
-        self.game=picked.game; picked.cleared
+        *game=picked.game; picked.cleared
     }
-}
 
 struct Candidate {game:Game,cleared:u32,value:i32,keys:VecDeque<u8>}
 fn shape_key(p:&Piece)->(i32,i32,Vec<(i32,i32)>){
@@ -163,6 +165,37 @@ pub(super) fn plan_keys(game:&Game,master:bool)->VecDeque<u8>{
     if options.is_empty(){return VecDeque::from([b'x']);}
     let i=if master{master_index(&options)}else{0};
     options.swap_remove(i).keys
+}
+/// Private endurance pilot: defend stack health, with preview lookahead.
+/// Unlike Divine Smite it does not optimize garbage pressure.
+pub(super) fn survivor_keys(game:&Game)->VecDeque<u8>{
+    let mut options=candidates(game,false);
+    for c in &mut options {c.value=survival_value(&c.game,c.cleared);}
+    options.sort_by_key(|c|(std::cmp::Reverse(c.value),c.keys.len()));
+    let Some((i,_))=options.iter().take(8).enumerate().max_by_key(|(_,c)|{
+        let future=candidates(&c.game,false).iter().map(|n|survival_value(&n.game,n.cleared))
+            .max().unwrap_or(-1_000_000);
+        (c.value+2*future,std::cmp::Reverse(c.keys.len()))
+    })else{return VecDeque::from([b'x']);};
+    options.swap_remove(i).keys
+}
+fn survival_value(g:&Game,cleared:u32)->i32{
+    if g.dead{return -1_000_000;}
+    let mut heights=[0i32;WIDTH];
+    let mut holes=0;let mut covered=0;
+    for x in 0..WIDTH{
+        if let Some(top)=(0..HEIGHT).find(|&y|g.board[y][x]!=0){
+            heights[x]=(HEIGHT-top) as i32;
+            for y in top+1..HEIGHT{
+                if g.board[y][x]==0{holes+=1;covered+=(y-top) as i32;}
+            }
+        }
+    }
+    let top=*heights.iter().max().unwrap();
+    let sum:i32=heights.iter().sum();
+    let rough:i32=heights.windows(2).map(|v|(v[0]-v[1]).abs()).sum();
+    // No preference for a four-line clear; take safer smaller clears.
+    62*cleared as i32-180*holes-8*covered-8*sum-7*rough-22*top-25*(top-8).max(0).pow(2)
 }
 fn evaluate(g:&Game,cleared:u32,master:bool)->i32{
     if g.dead{return -100_000;}

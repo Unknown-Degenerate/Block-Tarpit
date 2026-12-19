@@ -1,6 +1,6 @@
 # Fail2Play — Block-Tarpit
 
-**v0.13.5 preview · Block-Tarpit defensive opponents**
+**v0.13.6 preview · Block-Tarpit defensive opponents**
 
 An original falling-block terminal game on an isolated SSH honeypot.
 The 10-column, 20-row well displays its bottom 16 rows, retaining the four
@@ -57,6 +57,16 @@ FAIL2PLAY_MASTER_TEST=1 target/release/fail2play --game block-tarpit
 ```
 
 This operator test does not join matchmaking or write scores.
+
+For a more cautious endurance pilot, use:
+
+```sh
+BOT_SEED=17 FAIL2PLAY_SURVIVOR_TEST=1 target/release/fail2play --game block-tarpit
+```
+
+The [operator bot lab](docs/BLOCK-TARPIT-BOT-LAB.md) compares all 11
+configurations in paired duels and solo survival and writes a CSV report.
+The production Divine Smite opponent is unchanged.
 
 ## Deployment
 

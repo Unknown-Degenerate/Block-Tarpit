@@ -3,6 +3,9 @@ mod defense;
 mod multiplayer;
 mod garbage;
 mod bot;
+mod bot_lab;
+#[derive(Clone,Copy)]
+enum AutoPilot { Master, Survivor }
 use self::garbage::{Attack, AttackCycle, FORMATIONS, FULL_ROW};
 use self::multiplayer::{MatchClient, Rival, Snapshot};
 use self::defense::{Bot, Defense, Notice};
@@ -414,17 +417,19 @@ fn checkpoint(recorder: Option<&ScoreRecorder>, game: &Game, start: Instant) {
 fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
        recorder: Option<&ScoreRecorder>, interactive: bool) -> io::Result<()> {
     run_controlled(out,input,Game::new(seed),seed,recorder,interactive,
-        std::env::var_os("TARPIT_MATCH_DB").map(PathBuf::from),false)
+        std::env::var_os("TARPIT_MATCH_DB").map(PathBuf::from),None)
 }
 fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,seed:u64,
     recorder:Option<&ScoreRecorder>,interactive:bool,match_path:Option<PathBuf>,
-    auto_master:bool)->io::Result<()> {
+    auto_pilot:Option<AutoPilot>)->io::Result<()> {
     let start=Instant::now();
     let mut link=match_path.as_ref().and_then(|p|MatchClient::connect(p,&game.snapshot()).ok());
     let mut bot:Option<Bot>=None;
     let mut defense=Defense::new();
     let mut last_loop=start;
     let mut last_bot_pause=false;
+    let mut waves_started=0u8;
+    let mut waves_survived=0u8;
     let mut auto_keys=std::collections::VecDeque::new();
     let mut auto_piece=u64::MAX;
     let mut next_auto=start;
@@ -492,6 +497,7 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
                     outbound=Attack::default();
                     game.reset_attack_cycle();game.versus=false;
                     bot=Some(Bot::new(tier,seed.wrapping_add(u64::from(tier)*7919),elapsed));
+                    waves_started=waves_started.saturating_add(1);
                     next_tick=now+TICK;dirty=true;
                 }
             }
@@ -530,6 +536,7 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
                 if paused {dirty=true;next_tick=now+TICK;}
                 if !game.dead && (b.game.dead||b.expired(elapsed)){
                     defense.survived(b.tier);
+                    waves_survived=waves_survived.saturating_add(1);
                     bot=None;game.versus=false;game.reset_attack_cycle();
                     outbound=Attack::default();next_poll=now;dirty=true;
                 }
@@ -551,7 +558,7 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
             wake=wake.min(now+Duration::from_millis(250));
             if dirty { wake = wake.min(next_render); }
             let wait = wake.saturating_duration_since(Instant::now());
-            let key=if auto_master {
+            let key=if let Some(mode)=auto_pilot {
                 if paused {auto_keys.clear();next_auto=now+INPUT_INTERVAL;}
                 let deadline=if paused{wake}else{wake.min(next_auto)};
                 match input.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
@@ -559,7 +566,7 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
                     Ok(_)=>Err(RecvTimeoutError::Timeout),
                     Err(RecvTimeoutError::Timeout) if !paused&&Instant::now()>=next_auto=>{
                         if auto_piece!=game.placed||auto_keys.is_empty(){
-                            auto_piece=game.placed;auto_keys=defense::plan_keys(&game,true);
+                            auto_piece=game.placed;auto_keys=match mode {AutoPilot::Master=>defense::plan_keys(&game,true),AutoPilot::Survivor=>defense::survivor_keys(&game)};
                         }
                         next_auto=Instant::now()+INPUT_INTERVAL;
                         Ok(auto_keys.pop_front().unwrap_or(b'x'))
@@ -600,16 +607,30 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
     let status = "ACCESS DENIED";
     writeln!(out, "\n{}\n{}\nHigh score: {} | Rows cleared: {} | Pieces placed: {} | Elapsed: {}s",
         end.as_str(),status,game.score(),game.rows,game.placed,start.elapsed().as_secs())?;
+    if let Some(mode)=auto_pilot{
+        writeln!(out,"PILOT TEST: {} | Seed {} | Defensive waves entered {} | Survived {}",
+            match mode{AutoPilot::Master=>"master",AutoPilot::Survivor=>"survivor"},
+            seed,waves_started,waves_survived)?;
+    }
     out.flush()
 }
 pub fn launch() -> io::Result<()> {
-    // Local, private test only: no matchmaking or score writes. Uses the
-    // ordinary real-time input path and detector rather than forcing a warning.
-    if std::env::var("FAIL2PLAY_MASTER_TEST").ok().as_deref()==Some("1")
-        && std::env::var_os("SSH_CONNECTION").is_none()
-        && std::env::var_os("SSH_TTY").is_none() {
-        return crate::terminal::run_with_io(|out,input,interactive|
-            run_controlled(out,input,Game::new(17),17,None,interactive,None,true));
+    // Operator-only diagnostics; never attach to production matchmaking or scores.
+    let local=std::env::var_os("SSH_CONNECTION").is_none()&&std::env::var_os("SSH_TTY").is_none();
+    if local {
+        if let Some(path)=std::env::var_os("FAIL2PLAY_BOT_LAB"){
+            return bot_lab::run(std::path::Path::new(&path));
+        }
+        let mode=if std::env::var("FAIL2PLAY_SURVIVOR_TEST").ok().as_deref()==Some("1"){
+            Some(AutoPilot::Survivor)
+        }else if std::env::var("FAIL2PLAY_MASTER_TEST").ok().as_deref()==Some("1"){
+            Some(AutoPilot::Master)
+        }else{None};
+        if let Some(mode)=mode{
+            let seed=std::env::var("BOT_SEED").ok().and_then(|v|v.parse::<u64>().ok()).unwrap_or(17).max(1);
+            return crate::terminal::run_with_io(|out,input,interactive|
+                run_controlled(out,input,Game::new(seed),seed,None,interactive,None,Some(mode)));
+        }
     }
     // Developer tool: FAIL2PLAY_BOT_DUEL="seer hunter" watches two bots play.
     // SSH clients cannot set environment variables (see sshd_config), so this
@@ -1007,7 +1028,7 @@ mod tests {
         let(tx,rx)=mpsc::channel();
         for key in [b'x',b'x',b'q'] {tx.send(key).unwrap();}
         let mut out=Vec::new();
-        run_controlled(&mut out,rx,g,7,None,false,None,false).unwrap();
+        run_controlled(&mut out,rx,g,7,None,false,None,None).unwrap();
         let output=String::from_utf8(out).unwrap();
         assert!(output.contains("ROWS: 1999/2000"),"{output}");
         assert!(output.contains("Rows cleared: 2001 | Pieces placed: 2"),"{output}");

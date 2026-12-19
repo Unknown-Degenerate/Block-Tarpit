@@ -240,6 +240,14 @@ continue to count after 2000, including during solo, multiplayer and
 master-pilot play. Headers and sidebar use “rows”; game over and voluntary
 disconnect are unchanged.
 
+## Block-Tarpit v0.13.6 — endurance pilot and bot lab
+
+Separate survival-first pilot, original aggressive master still available,
+and all 11 configurations in a private, virtual-clock round-robin and solo
+evaluation. Reports measure virtual survival, caps, pieces, rows, score
+and attacks. Operator evaluation is pending; no tournament/survival runs
+were executed locally.
+
 ## Next milestones
 
 - `games/packet-crossing` (next),

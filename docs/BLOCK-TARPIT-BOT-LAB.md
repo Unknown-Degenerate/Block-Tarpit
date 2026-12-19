@@ -1,0 +1,80 @@
+# Block-Tarpit operator bot lab
+
+The new **survivor** test pilot favors a clean, low stack and preview
+lookahead over immediate attacks. Divine Smite retains its existing
+aggressive behavior and is still the final defensive opponent. Neither
+operator test changes the live detector, creates a matchmaking entry,
+nor saves a player score.
+
+## Observe the survivor in the actual session
+
+From a local operator terminal:
+
+```sh
+cargo build --release --locked
+BOT_SEED=17 FAIL2PLAY_SURVIVOR_TEST=1 target/release/fail2play --game block-tarpit
+```
+
+This uses the real gameplay loop, real clock and normal defensive opponents.
+The pilot tries to survive rather than guarantee a win. Stop with Ctrl-C.
+The final operator-only summary records the seed and defensive waves
+entered/survived, along with the ordinary elapsed time, rows and score.
+Change BOT_SEED to test independent runs.
+
+The prior aggressive pilot is still available with FAIL2PLAY_MASTER_TEST=1.
+
+## Round-robin and solo evaluation
+
+```sh
+report="$HOME/Downloads/Fail2Play-bot-lab-$(date -u +%Y%m%dT%H%M%SZ).csv"
+BOT_LAB_TRIALS=3 BOT_LAB_SECONDS=300 BOT_LAB_KEY_MS=45 \
+  FAIL2PLAY_BOT_LAB="$report" target/release/fail2play --game block-tarpit
+printf 'Report: %s\n' "$report"
+```
+
+Use a fresh filename. The lab refuses to overwrite existing records.
+The lab runs sequentially, without rendering, sleeping, or accessing
+match/score databases. It uses the shared game engine, including actual
+rotation, hidden rows, cascade gravity, scoring, attack cycle and garbage.
+
+The 11 configurations are:
+
+- Spectator styles: steady, hunter and seer.
+- Defensive tiers 1–5, using their usual placement policies/cadences.
+- Divine Smite (tier 6), using its attack policy/cadence.
+- Master-pilot, using the live aggressive key planner.
+- Survivor, using the new endurance key planner.
+
+Each seed runs 11 solo trials and 66 unordered duels (including 11
+self-matches as a symmetry check). All start with identical piece-stream
+seeds within a pair; attacks generated at the same virtual time are
+exchanged together. All policies receive normal gravity. Defensive tier
+placement intervals are preserved, but their 90-second production wave
+timeout is intentionally disabled in the lab. Key-driven styles share
+the specified key interval. The lab does not apply the live detection
+system during isolated solo or paired trials; the live pilot command
+above evaluates that separately.
+
+The default three seeds therefore produce 231 trial rows. Virtual
+elapsed time is measured independently of CPU or wall-clock runtime.
+For a shorter survey, use BOT_LAB_TRIALS=1 BOT_LAB_SECONDS=120.
+For sustained survival, increase BOT_LAB_SECONDS up to 3600. The time cap
+is an experiment boundary, never a win, death or in-game limit. Surviving
+bots are right-censored at the cap or at the opponent's top-out.
+BOT_LAB_SEED selects the first seed; BOT_LAB_KEY_MS accepts 20–250 ms.
+The tournament may take significant CPU time depending on search depth
+and trial count. Ctrl-C stops it; completed rows are flushed immediately.
+
+### Report fields
+
+Each row includes mode, seed, two policy names, outcome, virtual elapsed
+milliseconds, key interval, experiment cap, actual wall-clock milliseconds,
+and each side's pieces, rows, score, quads, ordinary garbage requested,
+legacy special formations requested, exact cascade rows requested and
+top-out flag. Solo rows leave the unused opponent fields blank.
+Report time-limit survival as **at least** the recorded virtual duration,
+not an observed death. A duel winner need not be the best solo survivor.
+
+Send the CSV and the live survivor's final summary for analysis. No
+tournament or endurance runs have been executed by the maintainer in this
+revision; actual ranking and effectiveness remain to be measured.
