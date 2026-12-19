@@ -2,9 +2,9 @@
 
 An isolated SSH arcade honeypot with daily game rotation. The first installed
 games are Block-Tarpit, an original terminal falling-block puzzle, and
-Rogue Access, an original procedural dungeon game. The v0.9.0 development
+Rogue Access, an original procedural dungeon game. The v0.9.1 development
 branch adds [The Counter](src/games/the_counter/README.md), an original
-shared persistent crate-pushing campaign with 254 original levels, pending release validation.
+shared persistent crate-pushing campaign with 474 original levels, pending release validation.
 Block-Tarpit begins directly with the single title `ACCESS VERIFICATION`,
 which stays the same throughout solo and multiplayer sessions.
 No performance, password, session argument, or command can grant shell access.
@@ -131,13 +131,15 @@ See [Rogue Access's expedition rules](src/games/rogue_access/README.md) for gear
 and progression. Completing the fictional archive closes the decoy session;
 it cannot grant actual system access. The existing leaderboard is preserved.
 
-## The Counter — shared campaign (v0.9.0 preview)
+## The Counter — shared campaign (v0.9.1 preview)
 
-Push crates onto targets in 254 original levels with up to eight concurrent
+Push crates onto targets in 474 original levels with up to eight concurrent
 players. WASD/HJKL move and push, R resets the shared room
 (with a global 45-second cooldown), and Q/Ctrl-C disconnects. Moves are
 validated atomically in SQLite; unsolved progress survives all clients leaving.
-Completing a level advances all players atomically. Completing the final
+The campaign mixes each original collection in progressively numbered batches
+of ten, shuffled once and saved in the room database. Completing a level
+advances all players atomically. Completing the final
 level ends participating sessions; the next login starts a fresh campaign. The new adapter is available for local tests with
 `cargo run --release -- --game the-counter` but is not in the default rotation.
 See [its README](src/games/the_counter/README.md) for controls, score rules,
@@ -296,7 +298,7 @@ The preserved `block-tarpit` branch contains the old standalone project.
 
 The v0.7.4 preview contains the daily dispatcher, Block-Tarpit (including
 ADH-D-DoS duels), Rogue Access, and the shared keypress implementation.
-The v0.9.0 development branch implements The Counter on top of that preview.
+The v0.9.1 development branch implements The Counter on top of that preview.
 Stable integration and rotation changes remain gated on validation.
 
 ### Validation checklist
@@ -336,15 +338,17 @@ Stable integration and rotation changes remain gated on validation.
 Offline regressions passed in the development workspace. Rust and live SSH
 keypress passes for v0.7.2 were reported by the operator on 2026-12-18;
 their detailed logs were not supplied. The operator also reported v0.7.3
-Rust tests passing. The changed v0.7.4 build has not yet been compiled or
-exercised through live SSH here. These results do not establish
+Rust tests passing. The v0.9.1 branch compiled and passed 69 Rust tests, 34 offline Python tests,
+three direct PTY keypress tests and local four-player Counter integration.
+All 474 campaign steps completed in an automated transactional replay.
+The production Docker/SSH checks remain pending. These results do not establish
 production hardening or completion of the remaining release gates.
 
 ### Implementation queue
 
 1. Resolve issues discovered during preview testing before merging to stable.
-2. **The Counter** — implemented in v0.9.0 preview; compile, integration and
-   live SSH release gates remain pending.
+2. **The Counter** — implemented in v0.9.1 preview; local compile and integration
+   passed, deployment SSH release gates remain pending.
 3. **The Depths** — original shared dungeon, hunger, pets, corpses, loot and
    pseudonymous player listings.
 4. **NetHack** — licensed upstream integration with an isolated terminal adapter.

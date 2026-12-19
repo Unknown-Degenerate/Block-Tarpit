@@ -54,7 +54,7 @@ fn draw(out:&mut impl Write,g:&Game,interactive:bool)->io::Result<()> {
 
 fn save(recorder:Option<&Recorder>,g:&Game,start:Instant,outcome:Outcome) {
     if let Some(r)=recorder {
-        let _=r.save(g.score(),g.depth,start.elapsed().as_secs(),outcome);
+        let _=r.save(g.score(),u16::from(g.depth),start.elapsed().as_secs(),outcome);
     }
 }
 fn run(out:&mut impl Write,input:Receiver<u8>,seed:u64,recorder:Option<&Recorder>,interactive:bool)->io::Result<()> {

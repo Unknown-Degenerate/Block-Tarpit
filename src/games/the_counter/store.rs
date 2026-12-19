@@ -26,10 +26,10 @@ fn bump(tx: &Transaction<'_>) -> rusqlite::Result<()> {
 }
 
 fn load(tx: &Transaction<'_>) -> rusqlite::Result<Room> {
-    let (version, revision, level): (i64, i64,i64) = tx.query_row(
-        "SELECT layout_version,revision,level_index FROM counter_room WHERE id=1", [],
-        |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
-    if version != 2 || level<0 || level as usize>=levels().len() { return Err(invalid()); }
+    let (version, revision, level, step): (i64, i64, i64, i64) = tx.query_row(
+        "SELECT r.layout_version,r.revision,r.level_index,o.step FROM counter_room r JOIN counter_order o ON r.level_index=o.level_index WHERE r.id=1", [],
+        |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
+    if version != 3 || level<0 || level as usize>=levels().len() || step<0 || step as usize>=LEVEL_COUNT { return Err(invalid()); }
     let crates = {
         let mut s = tx.prepare("SELECT position FROM counter_crates ORDER BY position")?;
         let rows = s.query_map([], |r| r.get::<_, i64>(0).map(|p| p as Position))?;
@@ -43,7 +43,7 @@ fn load(tx: &Transaction<'_>) -> rusqlite::Result<Room> {
     let last_reset = tx.query_row(
         "SELECT player_id,reset_at FROM counter_reset_log ORDER BY revision DESC LIMIT 1",
         [], |r| Ok(Reset { by:r.get(0)?,at:r.get(1)? })).optional()?;
-    let room = Room { revision,level:level as usize,crates,players,last_reset };
+    let room = Room { revision,level:level as usize,step:step as usize,crates,players,last_reset };
     if !room.valid() { return Err(invalid()); }
     Ok(room)
 }
@@ -55,10 +55,41 @@ fn purge(tx: &Transaction<'_>, now: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
+// Keep a completed legacy prefix (including the in-progress board) intact.
+// New campaigns always start with the tutorial. Shuffle only within bands,
+// inside the same transaction as room creation/reset.
+fn create_order(tx:&Transaction<'_>, legacy_prefix:usize) -> rusqlite::Result<()> {
+    if legacy_prefix>=LEGACY_COUNT {return Err(invalid());}
+    tx.execute("DELETE FROM counter_order", [])?;
+    let mut order:Vec<usize>=(0..=legacy_prefix).collect();
+    for band in campaign_bands() {
+        let mut shuffled=Vec::new();
+        for id in band.into_iter().filter(|&id|id>legacy_prefix) {
+            let key:i64=tx.query_row("SELECT random()",[],|r|r.get(0))?;
+            shuffled.push((key,id));
+        }
+        shuffled.sort_unstable();
+        order.extend(shuffled.into_iter().map(|(_,id)|id));
+    }
+    if order.len()!=LEVEL_COUNT {return Err(invalid());}
+    let mut stmt=tx.prepare("INSERT INTO counter_order(step,level_index) VALUES(?1,?2)")?;
+    for (step,id) in order.into_iter().enumerate() {
+        stmt.execute(params![step as i64,id as i64])?;
+    }
+    Ok(())
+}
+
+fn next_level(tx:&Transaction<'_>, room:&Room) -> rusqlite::Result<usize> {
+    tx.query_row("SELECT level_index FROM counter_order WHERE step=?1",
+        [(room.step+1) as i64], |r|r.get::<_,i64>(0).map(|id|id as usize))
+}
+
 // Restore a level or advance to a different one, preserving live session IDs.
 fn replace_level(tx:&Transaction<'_>, room:&Room, level:usize) -> rusqlite::Result<()> {
     let template=levels().get(level).ok_or_else(invalid)?;
-    let mut fresh=Room{revision:room.revision,level,crates:template.initial_crates.clone(),
+    let step:i64=tx.query_row("SELECT step FROM counter_order WHERE level_index=?1",
+        [level as i64],|r|r.get(0))?;
+    let mut fresh=Room{revision:room.revision,level,step:step as usize,crates:template.initial_crates.clone(),
         players:Vec::new(),last_reset:room.last_reset};
     for mut p in room.players.iter().copied() {
         p.pos=fresh.spawn().ok_or_else(invalid)?;
@@ -92,22 +123,41 @@ impl Store {
                     let old:i64=tx.query_row("SELECT layout_version FROM counter_room WHERE id=1",[],|r|r.get(0))?;
                     if old!=1 {return Err(invalid());}
                     tx.execute_batch(include_str!("migration_before.sql"))?;
-                    tx.execute_batch(SCHEMA)?;
+                    tx.execute_batch(include_str!("schema_v2.sql"))?;
                     tx.execute_batch(include_str!("migration_after.sql"))?;
-                } else {tx.execute_batch(SCHEMA)?;}
-                tx.execute_batch("PRAGMA user_version=2;")?;
+                    Self::migrate_v2(&tx)?;
+                } else {
+                    tx.execute_batch(SCHEMA)?;
+                    tx.execute("INSERT INTO counter_room VALUES(1,3,0,0)",[])?;
+                    for &pos in &levels()[0].initial_crates {
+                        tx.execute("INSERT INTO counter_crates(position) VALUES(?1)",[pos as i64])?;
+                    }
+                    create_order(&tx,0)?;
+                }
+                tx.execute_batch("PRAGMA user_version=3;")?;
             }
-            2=>{tx.execute_batch(SCHEMA)?;}
+            2=>{
+                Self::migrate_v2(&tx)?;
+                tx.execute_batch("PRAGMA user_version=3;")?;
+            }
+            3=>{},
             _=>return Err(invalid()),
         }
-        if tx.execute("INSERT OR IGNORE INTO counter_room VALUES(1,2,0,0)", [])? == 1 {
-            for &pos in &levels()[0].initial_crates {
-                tx.execute("INSERT INTO counter_crates(position) VALUES(?1)", [pos as i64])?;
-            }
-        }
+        let count:i64=tx.query_row("SELECT count(*) FROM counter_order",[],|r|r.get(0))?;
+        if count != LEVEL_COUNT as i64 {return Err(invalid());}
         load(&tx)?;
         tx.commit()?;
         Ok(Self { conn })
+    }
+
+    fn migrate_v2(tx:&Transaction<'_>) -> rusqlite::Result<()> {
+        let (version,current):(i64,i64)=tx.query_row("SELECT layout_version,level_index FROM counter_room WHERE id=1",
+            [],|r|Ok((r.get(0)?,r.get(1)?)))?;
+        if version!=2 || current<0 || current as usize>=LEGACY_COUNT {return Err(invalid());}
+        tx.execute_batch(include_str!("migration_v2_before.sql"))?;
+        tx.execute_batch(SCHEMA)?;
+        tx.execute_batch(include_str!("migration_v2_after.sql"))?;
+        create_order(tx,current as usize)
     }
 
     pub fn join(&mut self, now: i64) -> rusqlite::Result<Join> {
@@ -121,7 +171,7 @@ impl Store {
             }
             // A previously solved v1 room resumes at level two. Only a solved
             // final level restarts the whole campaign when its last member leaves.
-            let next=if room.final_level(){0}else{room.level+1};
+            let next=if room.final_level() {create_order(&tx,0)?; 0} else {next_level(&tx,&room)?};
             replace_level(&tx,&room,next)?;
             room=load(&tx)?;
         }
@@ -153,7 +203,8 @@ impl Store {
                 tx.commit()?;
                 return Ok(Some(View{room,event:Event::Completed}));
             }
-            replace_level(&tx,&room,room.level+1)?;
+            let next=next_level(&tx,&room)?;
+            replace_level(&tx,&room,next)?;
             let room=load(&tx)?;
             tx.commit()?;
             return Ok(Some(View{room,event:Event::LevelChanged}));
@@ -190,7 +241,8 @@ impl Store {
         let mut room=load(&tx)?;
         if room.solved()&&!room.final_level() {
             let targets=room.template().crate_count;
-            replace_level(&tx,&room,room.level+1)?;
+            let next=next_level(&tx,&room)?;
+            replace_level(&tx,&room,next)?;
             room=load(&tx)?;
             event=Event::Advanced{targets};
         }
@@ -226,6 +278,89 @@ mod tests {
             Join::Joined(id,room)=>(id,room),
             _=>panic!("expected a joined player"),
         }
+    }
+
+    fn order(s:&Store)->Vec<usize> {
+        let mut stmt=s.conn.prepare("SELECT level_index FROM counter_order ORDER BY step").unwrap();
+        let rows=stmt.query_map([],|r|r.get::<_,i64>(0).map(|id|id as usize)).unwrap();
+        rows.collect::<rusqlite::Result<Vec<_>>>().unwrap()
+    }
+
+    #[test]
+    fn shuffled_order_is_a_persistent_permutation_with_ten_level_bands() {
+        let db=TestDb::new();
+        let mut s=Store::open(&db.path()).unwrap();
+        let first=order(&s);
+        assert_eq!(first[0],0);
+        assert_eq!(first.len(),LEVEL_COUNT);
+        let mut offset=1;
+        for mut band in campaign_bands() {
+            let mut actual=first[offset..offset+band.len()].to_vec();
+            actual.sort_unstable();
+            band.sort_unstable();
+            assert_eq!(actual,band);
+            offset+=band.len();
+        }
+        let (id,_)=joined(&mut s,100);
+        s.action(id,Action::Reset,100,0).unwrap().unwrap();
+        s.leave(id).unwrap();
+        drop(s);
+        let s=Store::open(&db.path()).unwrap();
+        assert_eq!(order(&s),first);
+    }
+
+    #[test]
+    fn v2_migration_preserves_partial_board_prefix_ids_and_reset_history() {
+        let conn=Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("schema_v2.sql")).unwrap();
+        conn.execute_batch("PRAGMA user_version=2; INSERT INTO counter_room VALUES(1,2,47,25);").unwrap();
+        let template=&levels()[25];
+        // Move one crate according to a legal solution before persisting.
+        let mut room=Room{revision:47,level:25,step:25,crates:template.initial_crates.clone(),
+            players:vec![Player{id:25,pos:template.start,seen:100}],last_reset:None};
+        for key in include_str!("levels.solutions").lines().nth(25).unwrap().bytes() {
+            let dir=match key {b'w'=>Direction::Up,b's'=>Direction::Down,b'a'=>Direction::Left,b'd'=>Direction::Right,_=>unreachable!()};
+            let m=room.movement(25,dir).unwrap();
+            room.players[0].pos=m.to;
+            if let Some((from,to))=m.crate_move {
+                *room.crates.iter_mut().find(|p|**p==from).unwrap()=to;
+                break;
+            }
+        }
+        room.crates.sort_unstable();
+        for &p in &room.crates {conn.execute("INSERT INTO counter_crates VALUES(?1)",[p as i64]).unwrap();}
+        conn.execute("INSERT INTO counter_players VALUES(25,?1,100)",[room.players[0].pos as i64]).unwrap();
+        conn.execute("INSERT INTO counter_reset_log VALUES(14,25,100)",[]).unwrap();
+        let mut s=Store::initialize(conn).unwrap();
+        let mut scheduled=order(&s);
+        assert_eq!(&scheduled[..26],&(0..26).collect::<Vec<_>>());
+        scheduled.sort_unstable();
+        assert_eq!(scheduled,(0..LEVEL_COUNT).collect::<Vec<_>>());
+        let (id,migrated)=joined(&mut s,101);
+        assert_eq!((migrated.level,migrated.step),(25,25));
+        assert_eq!(migrated.crates,room.crates);
+        assert_eq!(migrated.last_reset,Some(Reset{by:25,at:100}));
+        assert!(id>25);
+    }
+
+    #[test]
+    fn all_campaign_steps_advance_once_without_repetition() {
+        let mut s=Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let schedule=order(&s);
+        let (id,mut room)=joined(&mut s,100);
+        let solutions:Vec<_>=include_str!("levels.solutions").lines().collect();
+        for (step,&level) in schedule.iter().enumerate() {
+            assert_eq!((room.level,room.step),(level,step));
+            for key in solutions[level].bytes() {
+                let dir=match key {b'w'=>Direction::Up,b's'=>Direction::Down,b'a'=>Direction::Left,b'd'=>Direction::Right,_=>unreachable!()};
+                let view=s.action(id,Action::Move(dir),100,level).unwrap().unwrap();
+                assert_ne!(view.event,Event::Blocked);
+                room=view.room;
+            }
+            if step+1<LEVEL_COUNT {assert_eq!(room.step,step+1);}
+        }
+        assert!(room.solved()&&room.final_level());
+        assert_eq!(room.step,LEVEL_COUNT-1);
     }
 
     #[test]
@@ -297,8 +432,8 @@ mod tests {
         }
         let view=last.unwrap();
         assert_eq!(view.event,Event::Advanced{targets:3});
-        assert_eq!(view.room.level,1);
-        assert_eq!(view.room.crates,levels()[1].initial_crates);
+        assert_eq!(view.room.step,1);
+        assert_eq!(view.room.crates,levels()[view.room.level].initial_crates);
         assert_eq!(view.room.players.iter().map(|p|p.id).collect::<Vec<_>>(),vec![a,b]);
         assert!(view.room.valid());
         // Peer sends a reset based on the previous map. Do not reset level two.
@@ -310,7 +445,8 @@ mod tests {
         drop(s);
         let mut s=Store::open(&db.path()).unwrap();
         let (id,room)=joined(&mut s,103);
-        assert_eq!(room.level,1);
+        assert_eq!(room.step,1);
+        assert_eq!(room.level,view.room.level);
         assert!(id>b);
     }
 
@@ -318,12 +454,13 @@ mod tests {
     fn final_level_freezes_then_new_campaign_starts_after_departure() {
         let mut s=Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
         let (_,room)=joined(&mut s,100);
-        let final_index=levels().len()-1;
         let tx=s.conn.transaction_with_behavior(TransactionBehavior::Immediate).unwrap();
+        let final_index:usize=tx.query_row("SELECT level_index FROM counter_order WHERE step=?1",
+            [(LEVEL_COUNT-1) as i64],|r|r.get::<_,i64>(0).map(|id|id as usize)).unwrap();
         replace_level(&tx,&room,final_index).unwrap();
         tx.commit().unwrap();
         let id=room.players[0].id;
-        let solution=include_str!("levels.solutions").lines().last().unwrap();
+        let solution=include_str!("levels.solutions").lines().nth(final_index).unwrap();
         let mut last=None;
         for key in solution.bytes() {
             let dir=match key {b'w'=>Direction::Up,b's'=>Direction::Down,b'a'=>Direction::Left,
@@ -369,8 +506,8 @@ mod tests {
         }
         let mut s=Store::initialize(conn).unwrap();
         let (_,room)=joined(&mut s,100);
-        assert_eq!(room.level,1);
-        assert_eq!(room.crates,levels()[1].initial_crates);
+        assert_eq!(room.step,1);
+        assert_eq!(room.crates,levels()[room.level].initial_crates);
         assert!(!room.solved());
     }
 

@@ -35,7 +35,7 @@ fn draw(out: &mut impl Write, room: &Room, id: i64, moves: u64, score: usize,
         message: &str, time: i64, interactive: bool) -> io::Result<()> {
     if interactive { write!(out,"\x1b[2J\x1b[H")?; }
     let level=room.template();
-    writeln!(out,"THE COUNTER | SHARED ROOM | LEVEL {}/{} | SIZE {}x{}",room.level+1,LEVEL_COUNT,level.width,level.height)?;
+    writeln!(out,"THE COUNTER | SHARED ROOM | LEVEL {}/{} | SIZE {}x{}",room.step+1,LEVEL_COUNT,level.width,level.height)?;
     writeln!(out,"PLAYER P{} | PLAYERS {}/{} | REVISION {}",id,room.players.len(),MAX_PLAYERS,room.revision)?;
     writeln!(out,"CRATES ON TARGETS {}/{} | MOVES {} | SCORE {}",room.covered(),level.crate_count,moves,score)?;
     for y in 0..level.height {
@@ -98,7 +98,7 @@ impl ProgressScore {
 }
 fn save(recorder: Option<&Recorder>, score: usize, level:usize, start: Instant, outcome: Outcome) {
     if let Some(r)=recorder {
-        let _=r.save(score as u64,(level+1) as u8,start.elapsed().as_secs(),outcome);
+        let _=r.save(score as u64,(level+1) as u16,start.elapsed().as_secs(),outcome);
     }
 }
 fn run(out: &mut impl Write, input: Receiver<u8>, store: &mut Store,
@@ -125,7 +125,7 @@ fn run(out: &mut impl Write, input: Receiver<u8>, store: &mut Store,
         draw(out,&room,id,moves,score.total(),status,now(),interactive)?;
         loop {
             if Instant::now()>=next_save {
-                save(recorder,score.total(),room.level,start,Outcome::Playing);
+                save(recorder,score.total(),room.step,start,Outcome::Playing);
                 next_save=Instant::now()+SAVE_INTERVAL;
             }
             if Instant::now()>=next_poll {
@@ -176,7 +176,7 @@ fn run(out: &mut impl Write, input: Receiver<u8>, store: &mut Store,
         Ok(value)=>*value,
         Err(_)=>Outcome::OutputError,
     };
-    save(recorder,score.total(),room.level,start,outcome);
+    save(recorder,score.total(),room.step,start,outcome);
     result?;
     let ending=match outcome {
         Outcome::Cleared=>"CHALLENGE COMPLETE — SESSION CLOSED",
@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn rendered_room_shows_player_identity_without_source_ip_or_hidden_state() {
         use super::model::{levels, Player};
-        let room=Room{revision:4,level:0,crates:levels()[0].initial_crates.clone(),players:vec![
+        let room=Room{revision:4,level:0,step:0,crates:levels()[0].initial_crates.clone(),players:vec![
             Player{id:2,pos:14,seen:0},Player{id:37,pos:15,seen:0}],last_reset:None};
         let mut out=Vec::new();
         draw(&mut out,&room,2,0,0,"Ready",0,false).unwrap();
@@ -216,7 +216,7 @@ mod tests {
     }
     #[test]
     fn winning_push_scores_previous_targets_not_new_board() {
-        let next=Room{revision:3,level:1,crates:model::levels()[1].initial_crates.clone(),
+        let next=Room{revision:3,level:1,step:1,crates:model::levels()[1].initial_crates.clone(),
             players:vec![],last_reset:None};
         let mut score=ProgressScore{previous:0,best:2};
         score.observe(0,&View{room:next.clone(),event:Event::Advanced{targets:3}});

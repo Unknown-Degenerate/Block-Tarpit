@@ -108,11 +108,11 @@ game binaries or assets are shipped.
   in solo and multiplayer frames. Validate the startup transcript and
   solo/duel transitions without changing game or authentication mechanics.
 
-## Milestone 2 — The Counter (v0.9.0 preview)
+## Milestone 2 — The Counter (v0.9.1 preview)
 
 An original persistent shared crate-pushing puzzle. A level can be left partly
 solved or partly rearranged by previous players. Implemented on
-`games/the-counter`, pending compilation and live release validation:
+`games/the-counter`, pending deployment release validation:
 
 - One active level shared among its players. Players can push
   crates and cooperate; legal moves can also undo earlier progress.
@@ -122,14 +122,18 @@ solved or partly rearranged by previous players. Implemented on
   a bounded reset history; use a short cooldown to prevent reset spam.
 - Readable ANSI and plain-text frames, clear objective, visible player IDs,
   independent controls, a quit option, and practical disconnect handling.
-- The 254 independently generated original layouts include the introductory
-  room, three showcase puzzles and 250 further levels. The eight-player
+- The 474 independently generated original layouts include the introductory
+  room, three showcase puzzles, 250 legacy levels, and 220 new levels
+  (50 Compact, 100 Warehouse, 70 Challenge). All original IDs remain stable. The eight-player
   cap, 30-second leases, 45-second reset cooldown and 16-event log remain.
-  A transactional v1 migration preserves room progress and ID allocation.
+  Transactional v1/v2 migrations preserve room progress and ID allocation.
+  A persisted campaign permutation interleaves collections in ten-level bands.
 - All intermediate completions advance participants in one transaction; the
   final level closes sessions and restarts the campaign on the next login.
-- Offline SQL migration and all 254 complete legal solution checks passed. Rust concurrency and
-  four-session direct/SSH tests are implemented but unexecuted here.
+- Offline SQL migration, independent replay and Rust concurrency checks passed.
+  All 474 levels completed through the transactional model in one automated campaign.
+  The release binary passed local four-player, final-completion, high-score
+  depth 474 and single-key PTY tests. Deployment SSH and collective CPU validation remain open.
   See [The Counter README](../src/games/the_counter/README.md).
 - Keep the configured rotation unchanged and do not start The Depths until
   the Counter adapter passes its release gates.

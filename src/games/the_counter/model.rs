@@ -6,7 +6,31 @@ pub const MAX_CELLS: usize = MAX_WIDTH * MAX_HEIGHT;
 pub const MAX_PLAYERS: usize = 8;
 pub const LEASE_SECONDS: i64 = 30;
 pub const RESET_COOLDOWN: i64 = 45;
-pub const LEVEL_COUNT: usize = 254;
+pub const LEGACY_COUNT: usize = 254;
+pub const LEVEL_COUNT: usize = LEGACY_COUNT + 50 + 100 + 70;
+
+// Stable catalog IDs; each collection contributes its next ten puzzles per
+// band. The original three showcases join bands matching their design size.
+pub fn campaign_bands() -> Vec<Vec<usize>> {
+    let packs = [(4, 250), (LEGACY_COUNT, 50), (LEGACY_COUNT + 50, 100),
+        (LEGACY_COUNT + 150, 70)];
+    (0..25).map(|band| {
+        let mut ids = Vec::new();
+        match band {
+            0 => ids.push(1),
+            1 => ids.push(2),
+            15 => ids.push(3),
+            _ => {}
+        }
+        for (start, len) in packs {
+            let offset = band * 10;
+            if offset < len {
+                ids.extend(start + offset..start + (offset + 10).min(len));
+            }
+        }
+        ids
+    }).collect()
+}
 pub type Position = usize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,7 +115,8 @@ pub struct Reset { pub by: i64, pub at: i64 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Room {
     pub revision: i64,
-    pub level: usize,
+    pub level: usize, // stable catalog ID
+    pub step: usize, // zero-based position in the persisted campaign
     pub crates: Vec<Position>,
     pub players: Vec<Player>,
     pub last_reset: Option<Reset>,
@@ -104,7 +129,7 @@ impl Room {
     pub fn template(&self) -> &'static Level { &levels()[self.level] }
     pub fn covered(&self) -> usize { self.crates.iter().filter(|&&p| self.template().target(p)).count() }
     pub fn solved(&self) -> bool { self.covered()==self.template().crate_count }
-    pub fn final_level(&self) -> bool { self.level+1==levels().len() }
+    pub fn final_level(&self) -> bool { self.step+1==levels().len() }
     pub fn reset_wait(&self,now:i64) -> i64 {
         self.last_reset.map_or(0,|r|RESET_COOLDOWN.saturating_sub(now.saturating_sub(r.at)).clamp(0,RESET_COOLDOWN))
     }
@@ -131,7 +156,7 @@ impl Room {
     }
     pub fn valid(&self) -> bool {
         let Some(level)=levels().get(self.level) else {return false;};
-        if self.crates.len()!=level.crate_count || self.players.len()>MAX_PLAYERS || self.revision<0 {return false;}
+        if self.step>=LEVEL_COUNT || self.crates.len()!=level.crate_count || self.players.len()>MAX_PLAYERS || self.revision<0 {return false;}
         let mut occupied=[false;MAX_CELLS];
         for p in self.crates.iter().copied().chain(self.players.iter().map(|p|p.pos)) {
             if !level.floor(p)||occupied[p] {return false;}
@@ -146,11 +171,27 @@ impl Room {
 mod tests {
     use super::*;
     #[test]
+    fn bands_cover_every_catalog_id_once_and_in_collection_order() {
+        let bands=campaign_bands();
+        let mut ids=vec![0];
+        for (band, entries) in bands.iter().enumerate() {
+            for &(base, len) in &[(4,250),(254,50),(304,100),(404,70)] {
+                let actual:Vec<_>=entries.iter().copied().filter(|&i|i>=base&&i<base+len).collect();
+                let start=(band*10).min(len);
+                let end=(start+10).min(len);
+                assert_eq!(actual,(base+start..base+end).collect::<Vec<_>>());
+            }
+            ids.extend(entries);
+        }
+        ids.sort_unstable();
+        assert_eq!(ids,(0..LEVEL_COUNT).collect::<Vec<_>>());
+    }
+    #[test]
     fn every_original_level_has_a_complete_verified_solution() {
         let solutions:Vec<_>=include_str!("levels.solutions").lines().collect();
         assert_eq!(solutions.len(),levels().len());
         for (i,(level,solution)) in levels().iter().zip(solutions).enumerate() {
-            let mut room=Room{revision:0,level:i,crates:level.initial_crates.clone(),
+            let mut room=Room{revision:0,level:i,step:i,crates:level.initial_crates.clone(),
                 players:vec![Player{id:1,pos:level.start,seen:0}],last_reset:None};
             for key in solution.bytes() {
                 let dir=match key {b'w'=>Direction::Up,b's'=>Direction::Down,b'a'=>Direction::Left,
@@ -168,7 +209,7 @@ mod tests {
     #[test]
     fn walls_peers_and_crate_chains_prevent_invalid_movement() {
         let w=levels()[0].width;
-        let mut room=Room{revision:0,level:0,crates:levels()[0].initial_crates.clone(),players:vec![
+        let mut room=Room{revision:0,level:0,step:0,crates:levels()[0].initial_crates.clone(),players:vec![
             Player{id:1,pos:2*w+2,seen:0},Player{id:2,pos:2*w+4,seen:0}],last_reset:None};
         assert!(room.movement(1,Direction::Right).is_none());
         room.players[1].pos=w+2;

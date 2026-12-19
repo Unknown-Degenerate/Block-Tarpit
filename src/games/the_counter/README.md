@@ -1,31 +1,53 @@
-# The Counter — v0.9.0 preview
+# The Counter — v0.9.1 preview
 
 An original persistent cooperative crate-pushing campaign. All connected
 players share the current level, push crates onto targets, and automatically
 advance when every target is covered. Progress survives when everyone leaves.
-There are **254 original puzzles**, with no imported commercial levels or
+There are **474 original puzzles**, with no imported commercial levels or
 artwork.
 
-## The level pack
+## The level packs
 
-- Level 1: the original 13 × 9 introductory room.
-- Levels 2–4: three independently generated showcase puzzles (compact,
-  corridor-rich and larger warehouse).
-- Levels 5–254: 250 original generated puzzles in ten broad generation
-  difficulty bands, varying dimensions, obstacle placement, target positions
-  and crate counts.
-- Variable rectangular maps up to 24 × 16; actual pack sizes are smaller
-  than those implementation ceilings. All maps have sealed boundaries.
-- Every level has a concrete legal solution in `levels.solutions`. The
-  deterministic authoring generator `generate_levels.py` constructs puzzles
-  by moving crates backwards from a solved state; reversing those movements
-  produces a forward solution. Offline and Rust tests replay the witnesses.
-  They are not necessarily shortest solutions or optimal difficulty ratings.
+| Collection | Original puzzles | Stable catalog IDs (1-based) |
+| --- | ---: | --- |
+| Introduction | 1 | 1 |
+| Showcases | 3 | 2–4 |
+| Legacy collection | 250 | 5–254 |
+| Compact | 50 | 255–304 |
+| Warehouse | 100 | 305–404 |
+| Challenge | 70 | 405–474 |
 
-No puzzles were transcribed from the supplied screenshots or commercial
-warehouse game. The three showcase puzzles and additional 250 layouts
-were created independently. All ASCII layouts are in `levels.txt`;
-neither external graphics nor external downloads are required.
+The three new collections are independently generated, not conversions of
+commercial Sokoban (MSX), Boxxle, or Sokoban Perfect layouts. They explore
+compact rooms, larger warehouses and obstacle-rich challenges respectively.
+All 254 previously published boards and certificates remain byte-identical.
+
+For a fresh campaign the introductory puzzle is always first. Thereafter the
+room mixes each collection's next ten levels: 1–10, then 11–20, then 21–30,
+and so forth until every collection is exhausted. Each batch is randomly
+shuffled, with the three legacy showcases inserted into bands 1, 2 and 16
+to approximate their generation difficulty. Every catalog ID occurs exactly
+once. The entire permutation is saved in SQLite, so reconnecting or resetting
+does not reshuffle the campaign. The HUD shows the campaign step, not the
+stable layout ID. After the last puzzle, the next campaign shuffles anew.
+
+Maps have sealed rectangular boundaries, use at most 24 × 16 tiles and
+support up to eight participants. Every puzzle has a concrete legal solution
+in `levels.solutions`. Both Python and Rust replay the witnesses; Python
+checks for duplicates under rotation/reflection while ignoring the player
+start. The generation budget and crate count are proxies for difficulty,
+not optimal solution lengths or a human difficulty assessment.
+
+To reproduce the complete catalog offline:
+
+```sh
+python3 src/games/the_counter/generate_levels.py
+python3 src/games/the_counter/expand_levels.py
+python3 tests/test_counter_schema.py
+```
+
+The first command recreates the original 254 puzzles; the second appends the
+220 new layouts deterministically. No external game assets are required.
 
 ## Controls
 
@@ -68,17 +90,25 @@ can still be reset; there is no runtime solver or automatic deadlock rescue.
 ## Database upgrade
 
 The SSH wrapper uses `/data/counter.sqlite3` in the existing persistent
-Docker volume. v0.9.0 migrates the v1 schema in one transaction: level one
-retains its original board geometry and crate positions, reset history and
-player ID sequence. Previously active memberships are cleared on upgrade,
-because old processes cannot continue against the new schema. A previously
-solved level-one room resumes at level two on the next connection.
+Docker volume. v0.9.1 upgrades the Counter database to schema v3 inside a
+single immediate transaction. A v0.9.0 database keeps its stable layout ID,
+crate positions, revision history, reset log and player ID sequence. All
+earlier legacy campaign steps and the current board retain their positions;
+the not-yet-completed legacy maps and the new maps are shuffled by batch
+after that prefix. This can temporarily return a migrated campaign to easier
+puzzles; fresh campaigns follow the full progressive schedule.
+
+Older v1 rooms are migrated via the v2 schema. Active memberships are cleared
+during an upgrade to prevent old processes claiming new sessions. A previously
+solved board advances when the next player joins, including an old solved
+level 254, which now has additional puzzles waiting.
 
 Stop old Counter sessions before upgrading. Back up the existing volume before
 a production upgrade; do not delete the database or use `docker compose down -v`.
-The other titles' score tables and matching databases are unchanged.
-Downgrading after the schema upgrade requires restoring the old Counter
-database from a backup.
+The other titles' score tables and matching databases are unchanged. The
+Counter's saved depth can now exceed 255 without wrapping; the SQLite score
+schema needs no change. Downgrading after the schema upgrade requires
+restoring the old Counter database from a backup.
 
 ## Scoring
 
@@ -88,7 +118,7 @@ previous level's full target count, not the next room's initial coverage.
 An automatic advance banks the previous level's best contribution once;
 resets and walking give no additional points. Other participants retain
 their own earned scores when a peer finishes a level. The per-game high-score
-record also stores the highest level reached. Score never grants access
+record also stores the campaign step reached, through 474. Score never grants access
 or represents everyone's contribution.
 
 Operators can inspect the independent scoreboard:
@@ -135,18 +165,24 @@ unset FAIL2PLAY_SCORE_VOLUME
 
 ## Validation and limitations
 
-- [x] All 254 distinct original layouts and solution certificates replayed
-  independently in Python, including boundary and player-capacity checks.
-- [x] Offline production SQLite checks for schema, persistence, rollback,
-  unique positions, bounded reset history and v1 database migration.
-- [ ] Compile Rust and execute the Rust solution, transaction, progression,
-  score and migration tests.
-- [ ] Execute local compiled PTY and multi-session integration tests, then
-  repeat with a fresh isolated SSH service.
+- [x] All 474 original layouts and legal solution certificates replayed in
+  independent Python and Rust checks. Rotation/reflection duplicates rejected.
+- [x] All 474 levels completed in a single automated Rust campaign through
+  the transactional store, with no repeated layout IDs.
+- [x] Original catalog hashes and v1/v2 migration, persistence, capacity,
+  order, reset, stale action and concurrent crate-push tests.
+- [x] Release binary compiled; all three local single-key/Ctrl-C PTY tests
+  passed. Four local Counter sessions verified shared moves, persistence,
+  reset cooldown, advancement and reconnect; final completion recorded depth
+  474 and restarted the campaign.
+- [ ] Repeat the compiled local tests in the isolated Docker SSH service.
 - [ ] Review actual difficulty, multiplayer congestion, resource limits,
-  abrupt disconnects and score persistence under the deployment constraints.
+  abrupt disconnects and score persistence under deployment constraints.
 - [ ] Merge only after validation; leave default rotation unchanged until then.
 
-The authoring environment has no Cargo/Docker toolchain; Rust and live tests
-have not been executed here. Original puzzle generation provides solution
-certificates, not an optimal difficulty rating or human playtesting.
+Validation run: 69 Rust tests, 34 offline Python tests and the CPU quota
+calculation mock passed. Docker deployment tests were not run here.
+
+The pack has solution certificates, not an optimal difficulty rating or
+human playtesting. Deployment-level SSH isolation and cgroup enforcement
+must still be validated on a Docker-enabled host.

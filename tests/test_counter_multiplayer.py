@@ -18,7 +18,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAME = re.compile(
-    rb"(?m)^THE COUNTER \| SHARED ROOM \| LEVEL (\d+)/254 \| SIZE (\d+)x(\d+)\r?\n"
+    rb"(?m)^THE COUNTER \| SHARED ROOM \| LEVEL (\d+)/474 \| SIZE (\d+)x(\d+)\r?\n"
     rb"PLAYER P(\d+) \| PLAYERS (\d+)/8 \| REVISION (\d+)\r?\n"
     rb"CRATES ON TARGETS (\d+)/(\d+) \| MOVES (\d+) \| SCORE (\d+)\r?\n"
 )
@@ -162,24 +162,33 @@ def verify_final(command,env,path):
     w=len(layout[0])
     crates=[y*w+x for y,row in enumerate(layout) for x,c in enumerate(row) if c in "$*"]
     db=sqlite3.connect(path)
-    db.executescript((SRC/"schema.sql").read_text()+"\nPRAGMA user_version=2;")
-    db.execute("INSERT INTO counter_room VALUES(1,2,0,253)")
+    db.executescript((SRC/"schema.sql").read_text()+"\nPRAGMA user_version=3;")
+    db.execute("INSERT INTO counter_room VALUES(1,3,0,473)")
     db.executemany("INSERT INTO counter_crates VALUES(?)",[(p,) for p in crates])
+    # The fixture maps the final catalog ID to the final campaign step.
+    db.executemany("INSERT INTO counter_order VALUES(?,?)",[(i,i) for i in range(474)])
     db.commit();db.close()
+    score_path=str(Path(path).with_name("final-scores.sqlite3"))
+    with sqlite3.connect(score_path) as scores:
+        scores.executescript((ROOT/"schema.sql").read_text())
+    env=dict(env,TARPIT_SCORE_DB=score_path,SSH_CONNECTION="192.0.2.1 12345 192.0.2.2 2222")
     s=Sessions(command,env)
     try:
         a=s.connect()
-        assert s.latest(a)["level"]==254
+        assert s.latest(a)["level"]==474
         solution=(SRC/"levels.solutions").read_text().splitlines()[-1].encode()
         s.send(a,solution)
         s.wait(a,lambda f:f["covered"]==f["targets"],timeout=max(12,len(solution)*0.15+8))
         assert a.wait(timeout=6)==0
         s.outputs[a].extend(a.stdout.read())
         assert b"CHALLENGE COMPLETE" in s.outputs[a]
+        with sqlite3.connect(score_path) as scores:
+            row=scores.execute("SELECT depth,outcome FROM game_high_score WHERE game_id='the-counter'").fetchone()
+            assert row==(474,"cleared"), row
         b=s.connect()
         assert s.latest(b)["level"]==1
         s.quit(b)
-        print("PASS: final level completes campaign and next session starts level one")
+        print("PASS: final level completes campaign, score stores depth 474, next session starts level one")
     finally:
         s.close()
 
