@@ -1,9 +1,11 @@
-# Block-Tarpit — v0.13.4 preview
+# Block-Tarpit — v0.13.5 preview
 
 An original falling-block terminal game in Fail2Play. Play on a 10 × 20
 well (16 visible rows plus four hidden rows) with the seven tetrominoes, next-piece preview, piece statistics, score,
-and line counter. The fictional challenge is **2000 lines for release**.
-Completion closes the decoy session; it never grants a host shell.
+and row counter. The displayed milestone is **2000 rows for release**.
+The row counter continues past 2000 without automatic completion or a
+time limit. Play ends on game over, voluntary exit, disconnect or failed
+output; gameplay never grants a host shell.
 
 ## Playfield and vanish zone
 
@@ -64,7 +66,7 @@ From the Fail2Play repository root:
 cargo run --release -- --game block-tarpit
 ```
 
-The v0.13.4 preview temporarily pins `rotation.conf` to Block-Tarpit
+The v0.13.5 preview temporarily pins `rotation.conf` to Block-Tarpit
 for testing. Rebuild/recreate the isolated SSH service and verify the active
 title before connecting:
 
@@ -276,7 +278,7 @@ volume: do not use `docker compose down -v`. If using a custom local
 match database, use a fresh database path with the new build. Historic
 scores remain available, but the hidden buffer changes gameplay difficulty.
 
-## Validation status — v0.13.4 preview
+## Validation status — v0.13.5 preview
 
 130 Rust tests, release build, seven local native-game PTY checks, private master-pilot PTY test and
 garbage formation regressions passed for this branch.

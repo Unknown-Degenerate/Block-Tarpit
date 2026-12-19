@@ -1,12 +1,13 @@
 # Fail2Play — Block-Tarpit
 
-**v0.13.4 preview · Block-Tarpit defensive opponents**
+**v0.13.5 preview · Block-Tarpit defensive opponents**
 
 An original falling-block terminal game on an isolated SSH honeypot.
 The 10-column, 20-row well displays its bottom 16 rows, retaining the four
 hidden rows for collision, line clears and multiplayer garbage. The terminal
-header is always **ACCESS VERIFICATION**. Completing the fictional 2,000-line
-challenge closes the session; it grants no real access.
+header is always **ACCESS VERIFICATION**. The displayed **2000 rows for release**
+milestone never ends play or grants real access. The row count increases
+beyond the milestone; normal top-out and disconnect behavior remain.
 
 ## Play and test
 

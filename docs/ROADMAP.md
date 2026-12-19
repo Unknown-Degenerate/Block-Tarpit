@@ -233,6 +233,13 @@ counterclockwise rotation, and a private real-time master pilot to
 exercise the detector without forced warnings. Human balance and live SSH
 testing remain pending.
 
+## Block-Tarpit v0.13.5 — continuous play
+
+The displayed 2000-row milestone is no longer an exit condition. Rows
+continue to count after 2000, including during solo, multiplayer and
+master-pilot play. Headers and sidebar use “rows”; game over and voluntary
+disconnect are unchanged.
+
 ## Next milestones
 
 - `games/packet-crossing` (next),

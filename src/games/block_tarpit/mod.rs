@@ -24,7 +24,8 @@ const SAVE_INTERVAL: Duration = Duration::from_secs(30);
 const INPUT_INTERVAL: Duration = Duration::from_millis(20);
 const RENDER_INTERVAL: Duration = Duration::from_millis(150);
 const TICK: Duration = Duration::from_millis(850);
-const RELEASE_LINES: u64 = 2000;
+// Display milestone only; never a condition for ending a session.
+const ADVERTISED_ROWS: u64 = 2000;
 const SIDEBAR_WIDTH: usize = 25;
 const MATCH_INTERVAL: Duration = Duration::from_millis(250);
 const GARBAGE_KIND: u8 = 8;
@@ -273,7 +274,6 @@ impl Game {
     fn reset_attack_cycle(&mut self) {
         self.attack_cycle.reset();
     }
-    fn goal_reached(&self) -> bool { self.rows >= RELEASE_LINES }
 
     fn render(&self, out: &mut impl Write, secs: u64, interactive: bool, rival: Option<&Rival>) -> io::Result<()> {
         self.render_with_notice(out,secs,interactive,rival,None)
@@ -281,7 +281,7 @@ impl Game {
     fn render_with_notice(&self,out:&mut impl Write,secs:u64,interactive:bool,rival:Option<&Rival>,notice:Option<Notice>)->io::Result<()> {
         if interactive { write!(out, "\x1b[2J\x1b[H")?; }
         writeln!(out, "ACCESS VERIFICATION")?;
-        write!(out, "{} lines for release | ELAPSED {:>5}s", RELEASE_LINES, secs)?;
+        write!(out, "{} rows for release | ELAPSED {:>5}s", ADVERTISED_ROWS, secs)?;
         if self.cascade_bonus>0 {write!(out," | CASCADE +{}",self.cascade_bonus)?;}
         writeln!(out)?;
         if let Some(duel)=rival {
@@ -298,7 +298,7 @@ impl Game {
             }
             writeln!(out, "{:<well$}   {:<status$}   {:<well$}", "YOUR PIT", "STATUS / NEXT PIECE",
                 "CHALLENGER PIT", well=WIDTH*2+2, status=SIDEBAR_WIDTH+2)?;
-            writeln!(out, "RIVAL SCORE: {} | RIVAL LINES: {}", duel.snapshot.score,duel.snapshot.lines)?;
+            writeln!(out, "RIVAL SCORE: {} | RIVAL ROWS: {}", duel.snapshot.score,duel.snapshot.lines)?;
         }
         write!(out, "+{}+   +{}+", "-".repeat(WIDTH*2), "-".repeat(SIDEBAR_WIDTH))?;
         if rival.is_some() { write!(out,"   +{}+", "-".repeat(WIDTH*2))?; }
@@ -331,7 +331,7 @@ impl Game {
                 }
                 5 => write!(out, "{}", "-".repeat(SIDEBAR_WIDTH))?,
                 6 => write!(out, "{:<width$}", format!(" SCORE: {}",self.score()), width=SIDEBAR_WIDTH)?,
-                7 => write!(out, "{:<width$}", format!(" LINES: {:04}/{}",self.rows,RELEASE_LINES), width=SIDEBAR_WIDTH)?,
+                7 => write!(out, "{:<width$}", format!(" ROWS: {:04}/{}",self.rows,ADVERTISED_ROWS), width=SIDEBAR_WIDTH)?,
                 8 => write!(out, "{:<width$}", " PIECES DRAWN", width=SIDEBAR_WIDTH)?,
                 9..=15 => {
                     let i = y-9;
@@ -361,12 +361,11 @@ impl Game {
 }
 
 #[derive(Clone, Copy)]
-enum End { GameOver, GoalReached, Disconnect, Quit }
+enum End { GameOver, Disconnect, Quit }
 impl End {
     fn as_str(self) -> &'static str {
         match self {
             Self::GameOver => "GAME OVER",
-            Self::GoalReached => "CHALLENGE COMPLETE — SESSION RELEASED",
             Self::Disconnect => "CLIENT DISCONNECTED",
             Self::Quit => "SESSION CLOSED",
         }
@@ -414,14 +413,13 @@ fn checkpoint(recorder: Option<&ScoreRecorder>, game: &Game, start: Instant) {
 
 fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
        recorder: Option<&ScoreRecorder>, interactive: bool) -> io::Result<()> {
-    run_controlled(out,input,seed,recorder,interactive,
+    run_controlled(out,input,Game::new(seed),seed,recorder,interactive,
         std::env::var_os("TARPIT_MATCH_DB").map(PathBuf::from),false)
 }
-fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,seed:u64,
+fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,seed:u64,
     recorder:Option<&ScoreRecorder>,interactive:bool,match_path:Option<PathBuf>,
     auto_master:bool)->io::Result<()> {
     let start=Instant::now();
-    let mut game=Game::new(seed);
     let mut link=match_path.as_ref().and_then(|p|MatchClient::connect(p,&game.snapshot()).ok());
     let mut bot:Option<Bot>=None;
     let mut defense=Defense::new();
@@ -441,7 +439,6 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,seed:u64,
         game.render(out, 0, interactive, None)?;
         loop {
             let now = Instant::now();
-            if game.goal_reached() { return Ok(End::GoalReached); }
             if game.dead { return Ok(End::GameOver); }
             let elapsed=now.saturating_duration_since(start);
             if rival.is_none() && bot.is_none() {
@@ -546,7 +543,6 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,seed:u64,
                 dirty = false;
                 next_render = Instant::now() + RENDER_INTERVAL;
             }
-            if game.goal_reached() { return Ok(End::GoalReached); }
             if game.dead { return Ok(End::GameOver); }
             let mut wake = if paused { next_save } else { next_tick.min(next_save) };
             if bot.is_none() && (link.is_some()||match_path.is_some()) {wake=wake.min(next_poll);}
@@ -601,7 +597,7 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,seed:u64,
     // Save even if a client stopped reading its output.
     checkpoint(recorder, &game, start);
     let end = end?;
-    let status = if matches!(end, End::GoalReached) { "SESSION CLOSED" } else { "ACCESS DENIED" };
+    let status = "ACCESS DENIED";
     writeln!(out, "\n{}\n{}\nHigh score: {} | Rows cleared: {} | Pieces placed: {} | Elapsed: {}s",
         end.as_str(),status,game.score(),game.rows,game.placed,start.elapsed().as_secs())?;
     out.flush()
@@ -613,7 +609,7 @@ pub fn launch() -> io::Result<()> {
         && std::env::var_os("SSH_CONNECTION").is_none()
         && std::env::var_os("SSH_TTY").is_none() {
         return crate::terminal::run_with_io(|out,input,interactive|
-            run_controlled(out,input,17,None,interactive,None,true));
+            run_controlled(out,input,Game::new(17),17,None,interactive,None,true));
     }
     // Developer tool: FAIL2PLAY_BOT_DUEL="seer hunter" watches two bots play.
     // SSH clients cannot set environment variables (see sshd_config), so this
@@ -1000,12 +996,28 @@ mod tests {
         }
     }
     #[test]
-    fn release_goal_is_exact() {
-        let mut g = Game::new(7);
-        g.rows = 1999;
-        assert!(!g.goal_reached());
-        g.rows = 2000;
-        assert!(g.goal_reached());
+    fn milestone_does_not_end_real_session_and_rows_keep_counting() {
+        let mut g=Game::new(7);
+        g.rows=1999;
+        // A legal O-piece drop clears two settled rows, crossing the milestone.
+        for y in HEIGHT-2..HEIGHT{
+            g.board[y]=[1;WIDTH];g.board[y][0]=0;g.board[y][1]=0;
+        }
+        g.active=Piece{x:0,y:VANISH_ROWS as i32-1,kind:3,cells:SHAPES[3].to_vec()};
+        let(tx,rx)=mpsc::channel();
+        for key in [b'x',b'x',b'q'] {tx.send(key).unwrap();}
+        let mut out=Vec::new();
+        run_controlled(&mut out,rx,g,7,None,false,None,false).unwrap();
+        let output=String::from_utf8(out).unwrap();
+        assert!(output.contains("ROWS: 1999/2000"),"{output}");
+        assert!(output.contains("Rows cleared: 2001 | Pieces placed: 2"),"{output}");
+        assert!(output.contains("SESSION CLOSED"));
+        assert!(!output.contains("CHALLENGE COMPLETE"));
+        let mut g=Game::new(7);g.rows=12001;
+        let mut frame=Vec::new();g.render(&mut frame,0,false,None).unwrap();
+        let frame=String::from_utf8(frame).unwrap();
+        assert!(frame.contains("2000 rows for release"));
+        assert!(frame.contains("ROWS: 12001/2000"));
     }
     #[test]
     fn verification_header_is_identical_in_every_mode() {
@@ -1034,7 +1046,7 @@ mod tests {
         assert!(!s.contains('\x1b'));
         assert!(s.contains("NEXT PIECE"));
         assert!(s.contains("PIECES DRAWN"));
-        assert!(s.contains("LINES: 0000/2000"));
+        assert!(s.contains("ROWS: 0000/2000"));
     }
     #[test]
     fn source_ip_is_parsed_and_validated() {
@@ -1060,7 +1072,7 @@ mod tests {
         assert_eq!(s.lines().next(), Some("ACCESS VERIFICATION"));
         assert!(!s.contains("FAIL2PLAY"));
         assert!(!s.contains("BLOCK TARPIT"));
-        assert!(s.contains("2000 lines for release"));
+        assert!(s.contains("2000 rows for release"));
         assert!(s.contains("NEXT PIECE"));
         assert!(s.contains("ACCESS DENIED"));
         assert!(!s.contains("Q disconnect"));
