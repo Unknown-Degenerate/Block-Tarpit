@@ -1,5 +1,12 @@
 # Rogue Access
 
+**Branch release: v0.7.3 preview · `games/rogue-access`**
+
+Five depths and 13 generated sectors, varied stairs, equipment, inventory, hunger, combat and Wardens. The game implementation has independent sessions/scores and immediate controls.
+
+[Detailed gameplay, controls, scoring and validation](src/games/rogue_access/README.md).
+Human campaign balance and integrated release validation remain pending.
+
 An isolated SSH arcade honeypot with daily game rotation. The first installed
 games are Block-Tarpit, an original terminal falling-block puzzle, and
 Rogue Access, an original procedural dungeon game.
