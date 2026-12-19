@@ -124,3 +124,24 @@ jobs:
         run: docker compose logs
       - if: always()
         run: docker compose down
+  brogue-ce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: cargo build --release --locked
+      - run: python3 tests/test_external_sandbox.py brogue-ce
+      - run: printf '%s\n' brogue-ce > rotation.conf
+      - run: docker compose up -d --build
+      - run: |
+          for i in $(seq 1 30); do
+            if ssh-keyscan -p 2222 127.0.0.1 >/dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: python3 tests/test_external_pty.py brogue-ce --ssh
+      - if: always()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down

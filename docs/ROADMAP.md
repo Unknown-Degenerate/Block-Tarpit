@@ -323,3 +323,9 @@ days. Schedule changes are intentionally explicit builds, not live
 downloads. Stable main should receive each independently validated game. The current
 preview is pinned to Port Invaders; restore nine-game UTC rotation only
 after the release gates have been verified.
+
+### v0.17.0 — Brogue CE adapter preview
+
+- Pinned v1.14.1 terminal build, private PTY and state, native score parser.
+- Upstream build and SSH gameplay gates are pending; do not deploy publicly yet.
+- Test roster pins brogue-ce. Angband follows in its own branch.

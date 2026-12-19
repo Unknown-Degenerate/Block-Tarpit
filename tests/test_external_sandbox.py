@@ -1,0 +1,57 @@
+"""Exercise the actual adapter with a static probe. No upstream installation needed."""
+import os
+import pathlib
+import subprocess
+import tempfile
+import sys
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+# Same benign confinement assertions as NetHack, plus a byte without Enter.
+from test_nethack_sandbox import PROBE
+PROBE=PROBE.replace('puts("SANDBOX PROBE PASSED"); fflush(stdout); return 0;', '''
+    struct termios t;
+    if (tcgetattr(0,&t)) return 18;
+    t.c_lflag &= ~(ICANON|ECHO);
+    t.c_cc[VMIN]=1;
+    t.c_cc[VTIME]=0;
+    if(tcsetattr(0,TCSANOW,&t))return 19;
+    puts("PROBE READY"); fflush(stdout);
+    char c=0;
+    if(read(0,&c,1)!=1||c!='h') return 20;
+    puts("SANDBOX PROBE PASSED"); fflush(stdout); return 0;
+''').replace('#include <errno.h>','#include <errno.h>\n#include <termios.h>')
+
+def main(game):
+    engines={"brogue-ce":("brogue","1.14.1-f2p1"),"angband":("angband","4.2.5-f2p1")}
+    executable,version=engines[game]
+    with tempfile.TemporaryDirectory() as work:
+        path=pathlib.Path(work);engine=path/("."+game);engine.mkdir()
+        src=path/"probe.c";src.write_text(PROBE)
+        subprocess.run(["cc","-static","-O2",str(src),"-o",str(engine/executable)],check=True)
+        (engine/"engine-version").write_text(version+"\n")
+        # The Angband adapter uses these immutable directory aliases.
+        for name in ("gamedata","customize","help","screens","fonts","tiles","sounds","icons"):
+            (engine/"lib"/name).mkdir(parents=True)
+        env=dict(os.environ,FAIL2PLAY_PROBE_SECRET="not inherited")
+        env.pop("SSH_CONNECTION",None);env.pop("SSH_TTY",None)
+        proc=subprocess.Popen([str(ROOT/"target/release/fail2play"),"--game",game],cwd=path,
+           env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+        try:
+            import select,time
+            out=bytearray();deadline=time.monotonic()+10
+            while b"PROBE READY" not in out and time.monotonic()<deadline:
+                if select.select([proc.stdout],[],[],0.2)[0]:
+                    buf=os.read(proc.stdout.fileno(),4096)
+                    if not buf:break
+                    out.extend(buf)
+            assert b"PROBE READY" in out,bytes(out)
+            proc.stdin.write(b"h");proc.stdin.flush()
+            assert proc.wait(timeout=10)==0
+            out.extend(proc.stdout.read())
+            assert b"SANDBOX PROBE PASSED" in out,bytes(out)
+            assert b"ACCESS DENIED" in out,bytes(out)
+        finally:
+            if proc.poll() is None:proc.kill();proc.wait()
+            proc.stdin.close()
+    print("PASS:",game,"private state, single-byte input, environment, host files, networking and fork restrictions")
+
+if __name__=="__main__":main(sys.argv[1])

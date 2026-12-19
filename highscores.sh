@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 case "${1:-all}" in
-    block-tarpit|rogue-access|the-counter|the-depths|nethack|packet-paddle|brute-force-bricks|packet-crossing|port-invaders|all) game="${1:-all}";;
+    block-tarpit|rogue-access|the-counter|the-depths|nethack|packet-paddle|brute-force-bricks|packet-crossing|port-invaders|brogue-ce|all) game="${1:-all}";;
     *) echo "Usage: $0 [all|block-tarpit|rogue-access|the-counter|the-depths|nethack|packet-paddle|brute-force-bricks|packet-crossing|port-invaders]" >&2; exit 2;;
 esac
 # A per-game top 100, not a comparison of incompatible game scores.

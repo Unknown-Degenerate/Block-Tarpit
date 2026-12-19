@@ -1,41 +1,13 @@
-# Fail2Play — Port Invaders
+# Fail2Play — Brogue CE
 
-**v0.16.3 preview · games/port-invaders**
+**v0.17.0 preview · games/brogue-ce**
 
-An isolated SSH arcade honeypot. Port Invaders is an original terminal
-formation shooter: clear 30 waves across three regions, including three
-wide motherships and three command-and-control bosses. Explosive and
-homing projectiles, cloaked enemies, diving repair couriers, persistent
-destructible shields and animated
-terminal sprites, progressive fleet acceleration and a bounded laser
-recharge reward deliberate play. Completing any
-challenge closes the session and grants no real access.
+An isolated SSH arcade honeypot. This branch adds the pinned upstream Brogue CE
+terminal adapter. Completing a game does not grant real access.
 
-## Play and validate
-
-```sh
-cargo test --locked
-cargo build --release --locked
-target/release/fail2play --game port-invaders
-python3 tests/test_port_invaders_pty.py
-python3 tests/test_live_keypress.py
-```
-
-A/D, H/L, arrows or numeric keypad move the ship; hold Space for
-auto-fire (F for individual shots);
-E activates a limited defensive pulse; Q/Ctrl-C disconnects. No Enter.
-The [Port Invaders game README](src/games/port_invaders/README.md)
-describes the mechanics, scoring and release gates.
-
-```sh
-./start.sh
-ssh -tt -p 2222 visitor@127.0.0.1
-./highscores.sh port-invaders
-python3 tests/test_live_keypress.py --ssh port-invaders
-```
-
-This preview pins Port Invaders in the UTC schedule. Preserve the
-persistent high-score volume and the ten-percent collective CPU quota.
+See [Brogue CE controls, build and validation](src/games/brogue_ce/README.md).
+The branch pins Brogue CE, not Port Invaders, in the test roster.
+Native engine build and live SSH validation are still pending.
 
 ## Block-Tarpit update
 
@@ -71,6 +43,7 @@ and no production score writes. See [benchmark details](docs/BOT-BENCHMARK.md).
 - [Brute Force Bricks](src/games/brute_force_bricks/README.md)
 - [Packet Crossing](src/games/packet_crossing/README.md)
 - [Port Invaders](src/games/port_invaders/README.md)
+- [Brogue CE](src/games/brogue_ce/README.md)
 - [Roadmap and release gates](docs/ROADMAP.md)
 
-Next: Brogue CE, after validation.
+Next: Angband adapter preview; do not merge unvalidated engines into main.

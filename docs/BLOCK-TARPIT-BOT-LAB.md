@@ -78,3 +78,6 @@ not an observed death. A duel winner need not be the best solo survivor.
 Send the CSV and the live survivor's final summary for analysis. No
 tournament or endurance runs have been executed by the maintainer in this
 revision; actual ranking and effectiveness remain to be measured.
+
+### Adaptive Survivor pacing
+The Survivor pilot uses 55 ms between actions alone and 20 ms against an opponent. The lab uses the same intervals; other keyboard styles retain BOT_LAB_KEY_MS. New CSV columns a_action_ms and b_action_ms record effective cadence (tier bots place whole pieces per action). Compare new runs separately from the old 45 ms fixed-cadence results. Production defense timing is unchanged.

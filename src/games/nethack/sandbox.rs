@@ -17,6 +17,9 @@ pub fn landlock_abi() -> i64 {
     unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, 0usize, 0usize, 1u32) as i64 }
 }
 pub fn rules(root: &Path, area: &Path) -> io::Result<File> {
+    rules_for(root, area, "nethack")
+}
+pub fn rules_for(root: &Path, area: &Path, engine:&str) -> io::Result<File> {
     use std::{ffi::CString, os::unix::ffi::OsStrExt};
     let rights = ALL_FS;
     let fd = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, &rights, 8usize, 0u32) };
@@ -31,7 +34,7 @@ pub fn rules(root: &Path, area: &Path) -> io::Result<File> {
         cv(unsafe { libc::syscall(libc::SYS_landlock_add_rule, rules.as_raw_fd(), 1u32, &rule, 0u32) })
     };
     add(root, READ | READ_DIR)?;
-    add(&root.join("nethack"), EXEC | READ)?;
+    add(&root.join(engine), EXEC | READ)?;
     add(area, ALL_FS & !EXEC & !(1 << 6) & !(1 << 9) & !(1 << 10) & !(1 << 11))?;
     add(Path::new("/dev/urandom"), READ)?;
     add(Path::new("/dev/null"), READ | WRITE)?;

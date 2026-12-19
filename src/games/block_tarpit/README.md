@@ -357,3 +357,5 @@ while the original master and Divine Smite remain aggressive. Run the
 11 configurations in round-robin duels and solo survival; send the CSV
 for analysis. Both operator tests are isolated from player scores and
 matchmaking. No rankings or endurance results have been verified yet.
+
+The local Survivor test pilot now slows down in solo play and accelerates during defensive duels. See [the bot lab](../../../docs/BLOCK-TARPIT-BOT-LAB.md) for evaluation commands.

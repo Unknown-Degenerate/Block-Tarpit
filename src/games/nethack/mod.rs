@@ -1,6 +1,6 @@
 //! Adapter for the official NetHack tty engine; not a reimplementation.
 #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
-mod sandbox;
+pub(super) mod sandbox;
 #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
 mod keys;
 #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]

@@ -28,7 +28,7 @@ impl Arena{
         let mut game=Game::new(seed);game.versus=duel;
         Self{game,kind,spectator:match kind{Kind::Spectator(s)=>Some(bot::Bot::new(bot::Style::by_name(s))),_=>None},
             keys:VecDeque::new(),planned:u64::MAX,rng:seed.max(1),next_action:match kind{Kind::Tier(t)=>defense::INTERVALS[t as usize-1],_=>0},
-            next_gravity:TICK.as_millis() as u64,key_ms,quads:0,garbage_rows:0,patterns:0,cascade_rows:0}
+            next_gravity:TICK.as_millis() as u64,key_ms:if matches!(kind,Kind::Survivor){super::survivor_interval(duel).as_millis() as u64}else{key_ms},quads:0,garbage_rows:0,patterns:0,cascade_rows:0}
     }
     fn next(&self)->u64{self.next_action.min(self.next_gravity)}
     fn invalidate(&mut self){
@@ -80,6 +80,7 @@ impl Arena{
     fn receive(&mut self,attack:Attack){
         if !self.game.dead&&!attack.is_empty(){self.game.add_garbage(attack);self.invalidate();}
     }
+    fn action_ms(&self)->u64{match self.kind{Kind::Tier(t)=>defense::INTERVALS[t as usize-1],_=>self.key_ms}}
     fn fields(&self)->String{
         format!("{},{},{},{},{},{},{},{}",self.game.placed,self.game.rows,self.game.score(),
             self.quads,self.garbage_rows,self.patterns,self.cascade_rows,self.game.dead)
@@ -101,7 +102,7 @@ pub(super) fn run(path:&Path)->io::Result<()>{
     let cap=seconds*1000;
     let file=OpenOptions::new().write(true).create_new(true).open(path)?;
     let mut report=BufWriter::new(file);
-    writeln!(report,"mode,seed,a,b,outcome,virtual_ms,key_ms,limit_ms,wall_ms,a_pieces,a_rows,a_score,a_quads,a_ordinary_sent,a_specials_sent,a_cascade_rows_sent,a_topout,b_pieces,b_rows,b_score,b_quads,b_ordinary_sent,b_specials_sent,b_cascade_rows_sent,b_topout")?;
+    writeln!(report,"mode,seed,a,b,outcome,virtual_ms,key_ms,limit_ms,wall_ms,a_pieces,a_rows,a_score,a_quads,a_ordinary_sent,a_specials_sent,a_cascade_rows_sent,a_topout,b_pieces,b_rows,b_score,b_quads,b_ordinary_sent,b_specials_sent,b_cascade_rows_sent,b_topout,a_action_ms,b_action_ms")?;
     report.flush()?;
     let total=trials*(KINDS.len()*(KINDS.len()+1)/2+KINDS.len()) as u64;
     let mut completed=0;
@@ -114,7 +115,7 @@ pub(super) fn run(path:&Path)->io::Result<()>{
             while !a.game.dead && a.next()<cap {now=a.next();let _=a.step(now);}
             if !a.game.dead{now=cap;}
             let outcome=if a.game.dead{"topout"}else{"time-limit"};
-            writeln!(report,"solo,{},{},,{},{},{},{},{},{},{}",seed,kind.name(),outcome,now,key_ms,cap,start.elapsed().as_millis(),a.fields(),["";8].join(","))?;
+            writeln!(report,"solo,{},{},,{},{},{},{},{},{},{},{},",seed,kind.name(),outcome,now,key_ms,cap,start.elapsed().as_millis(),a.fields(),["";8].join(","),a.action_ms())?;
             report.flush()?;
             completed+=1;eprintln!("[{completed}/{total}] solo {} seed {seed}: {outcome} at {now}ms",kind.name());
             for &other in &KINDS[i..]{
@@ -135,7 +136,7 @@ pub(super) fn run(path:&Path)->io::Result<()>{
                     (true,true)=>"double-topout",(true,false)=>"b-wins",(false,true)=>"a-wins",
                     (false,false)=>{now=cap;"time-limit"}
                 };
-                writeln!(report,"duel,{},{},{},{},{},{},{},{},{},{}",seed,kind.name(),other.name(),outcome,now,key_ms,cap,start.elapsed().as_millis(),a.fields(),b.fields())?;
+                writeln!(report,"duel,{},{},{},{},{},{},{},{},{},{},{},{}",seed,kind.name(),other.name(),outcome,now,key_ms,cap,start.elapsed().as_millis(),a.fields(),b.fields(),a.action_ms(),b.action_ms())?;
                 report.flush()?;
                 completed+=1;eprintln!("[{completed}/{total}] {} vs {} seed {seed}: {outcome} at {now}ms",kind.name(),other.name());
             }
