@@ -6,3 +6,5 @@ __pycache__/
 /depths.sqlite3*
 
 /.nethack/
+
+/paddle.sqlite3*

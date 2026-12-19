@@ -19,6 +19,7 @@ CASES={
     "rogue-access":(b"ROGUE ACCESS",b".",b"TURNS 1"),
     "the-counter":(b"THE COUNTER | SHARED ROOM",b"d",b"MOVES 1"),
     "the-depths":(b"THE DEPTHS | SHARED DUNGEON",b".",b"TURNS 1"),
+    "packet-paddle":(b"PACKET PADDLE",b"1",b"SOLO | YOU LEFT"),
 }
 
 def run_case(game,command,env=None):
@@ -47,6 +48,9 @@ def run_case(game,command,env=None):
         # No newline. A successful frame proves the action was consumed.
         os.write(master,key)
         wait_for(changed,timeout=4)
+        if game=="packet-paddle":
+            os.write(master,b"w")
+            wait_for(b"PADDLE ROW 6",timeout=4)
         if game=="the-depths":
             os.write(master,b"i")
             wait_for(b"RATIONS 3/8 | 1/E EAT | 2/F FEED PET",timeout=4)

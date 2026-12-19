@@ -164,7 +164,7 @@ separate from the Counter and Rogue Access.
 
 See [The Depths README](../src/games/the_depths/README.md).
 
-## Milestone 4 — NetHack, then original arcade games
+## Milestone 4 — NetHack
 
 v0.11.3 preview on `games/nethack`: official NetHack 3.6.7 tty engine
 built from checksum-pinned source. Dedicated external adapter uses private
@@ -190,8 +190,20 @@ Yendor challenge before character creation; it does not change real access. See 
   in the [Guidebook](https://nethack.org/v367/Guidebook.html); verify in a
   session-restricted sandbox. No shared filesystem with other players or
   management service. Track depth and score separately.
-- `games/packet-paddle`, `games/brute-force-bricks`,
-  `games/packet-crossing`, `games/port-invaders`: implement one original
+## Milestone 5 — Packet Paddle (v0.12.0 preview)
+
+Original deterministic terminal paddle arena on `games/packet-paddle`.
+First to seven points, directional returns, solo AI or transactional
+two-player duels, independent scores, bounded transient rooms and
+single-key menus/movement. The branch pins Packet Paddle for SSH testing.
+101 Rust tests and genuine local PTY solo/four-player matchmaking tests
+passed; real Docker SSH, measured resource ceilings and human balance
+remain release gates. See [Packet Paddle README](../src/games/packet_paddle/README.md).
+
+## Next milestones
+
+- `games/brute-force-bricks` (next), `games/packet-crossing`,
+  `games/port-invaders`: implement one original
   terminal title per branch, prioritizing deterministic time steps,
   accessible controls, original designs and bounded game state.
 - `games/brogue-ce` and `games/angband`: audit upstream licenses and

@@ -4,6 +4,7 @@ mod rogue_access;
 mod the_counter;
 mod the_depths;
 mod nethack;
+mod packet_paddle;
 
 use std::io;
 
@@ -14,6 +15,7 @@ pub enum GameId {
     TheCounter,
     TheDepths,
     NetHack,
+    PacketPaddle,
 }
 impl GameId {
     pub fn from_id(id: &str) -> Option<Self> {
@@ -23,6 +25,7 @@ impl GameId {
             "the-counter" => Some(Self::TheCounter),
             "the-depths" => Some(Self::TheDepths),
             "nethack" => Some(Self::NetHack),
+            "packet-paddle" => Some(Self::PacketPaddle),
             _ => None,
         }
     }
@@ -34,6 +37,7 @@ impl GameId {
             Self::TheCounter => "the-counter",
             Self::TheDepths => "the-depths",
             Self::NetHack => "nethack",
+            Self::PacketPaddle => "packet-paddle",
         }
     }
 }
@@ -46,5 +50,6 @@ pub fn launch(game: GameId) -> io::Result<()> {
         GameId::TheCounter => the_counter::launch(),
         GameId::TheDepths => the_depths::launch(),
         GameId::NetHack => nethack::launch(),
+        GameId::PacketPaddle => packet_paddle::launch(),
     }
 }
