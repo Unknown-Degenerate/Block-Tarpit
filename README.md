@@ -25,10 +25,19 @@ target/release/fail2play --game block-tarpit
 
 The game supports automatic two-player duels, in-game ADH-D-DoS garbage,
 special formations every fourth quad, and double scoring during a duel.
-Sustained exceptional play can trigger five escalating local defensive
-opponents, followed by a master opponent if the player survives and
-continues exceptional play. These are gameplay mechanics, never an
-authentication decision or a real network attack.
+Superhuman-play protection can summon progressively stronger local bot
+opponents, culminating in a master challenge. Human duels are not
+interrupted. These are gameplay mechanics, never an authentication
+decision or a real network attack.
+
+## Watch bot battles
+
+```sh
+cargo build --release --locked
+FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game block-tarpit
+```
+
+Available styles: steady, hunter and seer. Ctrl-C stops the local exhibition.
 
 ## Deployment
 
@@ -57,7 +66,7 @@ python3 tests/test_duel_ssh.py
 ```
 
 See the [Block-Tarpit README](src/games/block_tarpit/README.md) for the
-detailed mechanics, bot wave rules, formations and remaining validation.
+game mechanics, defensive opponents, formations and remaining validation.
 
 ## Other implemented games
 
