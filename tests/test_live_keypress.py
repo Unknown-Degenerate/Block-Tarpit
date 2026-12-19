@@ -47,6 +47,15 @@ def run_case(game,command,env=None):
         # No newline. A successful frame proves the action was consumed.
         os.write(master,key)
         wait_for(changed,timeout=4)
+        if game=="the-depths":
+            os.write(master,b"i")
+            wait_for(b"RATIONS 3/8 | 1/E EAT | 2/F FEED PET",timeout=4)
+            os.write(master,b"1")
+            wait_for(b"RATIONS 2/8",timeout=4)
+            wait_for(b"Ate a ration.",timeout=4)
+            # Closing the inventory neither moves nor consumes a turn.
+            os.write(master,b"i")
+            wait_for(b"TURNS 2",timeout=4)
         os.write(master,b"\x03") # Ctrl-C, also without Enter.
         wait_for(b"SESSION CLOSED",timeout=6) if game=="rogue-access" else wait_for(b"ACCESS DENIED",timeout=6)
         assert proc.wait(timeout=6)==0, f"{game}: nonzero exit"

@@ -1,4 +1,4 @@
-# The Depths — v0.10.0 preview
+# The Depths — v0.10.1 preview
 
 An original persistent multiplayer roguelike for Fail2Play. Explore a shared
 procedural dungeon, find a key, open the locked gate, and reach the eastern
@@ -25,13 +25,22 @@ join the same dungeon. A completed expedition never grants actual shell access.
 | D / L | Move or attack right |
 | . | Wait one turn |
 | G | Pick up available food, key and equipment |
-| E | Eat a ration |
+| I | Open or close inventory |
+| 1 / E (in inventory) | Eat a ration |
+| 2 / F (in inventory) | Feed the pet |
+| Esc | Close inventory |
+| E | Eat a ration directly |
 | F | Feed the pet, while standing beside it |
 | > | Leave through the unlocked eastern exit |
 | ? | Toggle the WHO player and corpse list |
 | Q / Ctrl-C | Disconnect normally |
 
-All inputs are individual keypresses; no Enter is needed, including WHO.
+All inputs are individual keypresses; no Enter is needed, including inventory
+and WHO. Inventory lists carried rations, the key and equipped blade; it
+shows whether the pet is in reach. Movement is disabled while browsing it.
+Open and close the menu freely without advancing time; eating or feeding
+from the menu performs the same validated action as the direct shortcut.
+The most important inventory controls and status messages appear above the map.
 Walking towards a hostile creature attacks it. Walking into a locked gate
 consumes a carried key and opens it for all players.
 
@@ -63,25 +72,32 @@ No source addresses, actual usernames or credentials are exposed.
 
 ## Hunger, combat and progression
 
-- Begin with 12 HP, 40 hunger and three rations. Each recognized gameplay
-  action consumes one hunger point, including a blocked move or wait.
-  Hunger at zero costs one HP per turn. Polling and WHO do not consume turns.
-- Eat one ration to restore up to 18 hunger and two HP. Carry up to eight
+- Begin with 12 HP, 40 hunger and three rations. Hunger decreases by one
+  every three successful gameplay turns (120 turns to deplete a full
+  hunger meter without food). Blocked moves, failed pickups, invalid
+  feeding attempts, inventory browsing and WHO cost no turns or enemy
+  attacks. Waiting deliberately does cost a turn. At zero hunger, an
+  action which spends a turn costs one HP.
+- Eat one ration to restore up to 24 hunger and four HP. Carry up to eight
   rations, one key and one blade. Picking up a blade equips it automatically.
 - Unarmed attacks deal one damage; a blade deals two. A hostile creature
   has three HP. On a player's turn, the nearest creature within six tiles
-  can move or attack that player for one damage. The entrance is safe from
-  enemy attacks, and players cannot attack each other.
+  can move towards that player. Adjacent enemies warn on odd personal
+  turns and deal one damage on even personal turns, giving the player
+  opportunities to react. The entrance is safe from enemy attacks; players
+  cannot attack each other.
 - Only the acting player is subject to hunger and enemy damage; other
   participants cannot kill idle characters by flooding their own inputs.
-- Every defeated creature drops food. Supplies replenish periodically;
-  defeated creatures can return to their lairs when nobody is nearby.
+- Every defeated creature drops food. Both entry caches restock to at least
+  three rations every 12 successful world turns, even if abandoned food
+  has accumulated elsewhere. Defeated creatures can return to their lairs
+  when nobody is nearby.
 - The locked gate consumes one key and remains open for everyone. The exit
   completes the current expedition, not the shared world.
 
 ## Pet
 
-Stand next to the pet and press F (requires one ration). The pet follows the
+Stand next to the pet and press F, or I then 2 (requires one ration). The pet follows the
 last feeding character, taking one walking step toward that character each
 gameplay turn where a path exists. Feeding it again transfers ownership.
 It does not attack enemies in this preview. The pet steps aside in corridors
@@ -169,10 +185,12 @@ them only against a fresh test service, not a production dungeon.
   corpses, collectible loot, pet transfer/following and WHO.
 - [x] Independent persistent transactional dungeon and score adapter.
 - [x] Automated connectivity tests over 128 seeds and complete simulated
-  expeditions over 32 seeds using real movement, combat, food and gate rules.
+  expeditions over 128 seeds with detours, pet feeding, movement, combat,
+  food and gate rules.
 - [x] Rust transaction tests for concurrent moves, membership bounds,
   persistent floor, stale IDs, hunger death, gear transfer and pet ownership.
-- [x] Compiled local four-player and single-key PTY validation.
+- [x] Compiled local four-player and single-key PTY validation, including
+  menu-based eating and feeding, healing, and failed-action safety.
 - [x] Compiled permadeath/loot and successful-exit fixtures, with independent
   score persistence and new character IDs.
 - [ ] Real Docker/SSH tests and measured shared CPU/PID/memory limits.
@@ -180,8 +198,9 @@ them only against a fresh test service, not a production dungeon.
 - [ ] Multi-floor expansion, richer enemy variety and equipment choices.
 - [ ] Merge into main and enable a rotation slot only after deployment validation.
 
-Validation run: 78 Rust tests, 38 offline Python tests, CPU quota mock,
-all four local PTY tests and the Counter and Depths local multiplayer suites
-passed. Docker SSH tests were not executed in this workspace.
+Validation run: 81 Rust tests; local release build, all four PTY tests and
+Depths local multiplayer/inventory tests passed. The existing SQLite
+schema and stored world geometry are unchanged. Docker SSH tests were not
+executed in this workspace.
 
 No external game code, commercial levels or art assets were copied.

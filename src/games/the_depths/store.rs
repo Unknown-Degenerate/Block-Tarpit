@@ -96,7 +96,7 @@ impl Store {
         let player=w.join(now);
         if dirty||player.is_some(){save(&tx,&w)?;}
         tx.commit()?;
-        Ok(player.map(|p|View{world:w,turn:Turn{player:p,message:"Find the key, then the eastern exit.",end:None}}))
+        Ok(player.map(|p|View{world:w,turn:Turn{player:p,message:"Find the key, then the eastern exit.",warning:None,end:None}}))
     }
     pub fn action(&mut self,id:i64,action:Action,now:i64)->rusqlite::Result<Option<View>>{
         let tx=self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -106,8 +106,11 @@ impl Store {
             if dirty{save(&tx,&w)?;}
             tx.commit()?;return Ok(None)
         };
+        let revision=w.revision;
         let turn=w.act(id,action,now).ok_or_else(invalid)?;
-        if dirty||action!=Action::Poll{save(&tx,&w)?;}
+        // Failed actions change only the lease. Do not rewrite all world rows
+        // when someone holds a blocked movement key or tries an empty menu.
+        if dirty||w.revision!=revision||turn.player.turns!=p.turns||turn.end.is_some(){save(&tx,&w)?;}
         else if now.saturating_sub(p.seen)>=5{
             tx.execute("UPDATE depths_players SET seen=?1 WHERE id=?2",params![now,id])?;
         }

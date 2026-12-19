@@ -8,6 +8,9 @@ pub const MAX_ITEMS:usize=96;
 pub const LEASE:i64=30;
 pub const HP:i64=12;
 pub const HUNGER:i64=40;
+pub const HUNGER_INTERVAL:i64=3;
+pub const RATION_HUNGER:i64=24;
+pub const RATION_HEAL:i64=4;
 pub const MAX_FOOD:i64=8;
 pub const MAX_SCORE:i64=1_000_000_000;
 
@@ -40,7 +43,7 @@ pub enum Action {Poll,Move(Dir),Wait,Pick,Eat,Feed,Exit}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum End {Dead,Escaped}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub struct Turn {pub player:Player,pub message:&'static str,pub end:Option<End>}
+pub struct Turn {pub player:Player,pub message:&'static str,pub warning:Option<&'static str>,pub end:Option<End>}
 
 impl World {
     pub fn new(seed:i64)->Self{
@@ -126,30 +129,30 @@ impl World {
         !stale.is_empty()
     }
     fn earn(p:&mut Player,n:i64){p.score=p.score.saturating_add(n).min(MAX_SCORE);}
-    fn move_player(&mut self,i:usize,dir:Dir)->&'static str{
+    fn move_player(&mut self,i:usize,dir:Dir)->(&'static str,bool){
         let p=self.players[i];
-        let Some(q)=neighbor(p.pos,dir) else{return "Blocked.";};
+        let Some(q)=neighbor(p.pos,dir) else{return ("Blocked.",false);};
         if q==self.map.door&&!self.unlocked{
-            if !p.key{return "Locked gate — find a key in the western galleries."}
+            if !p.key{return ("Locked gate — find a key in the western galleries.",false)}
             self.players[i].key=false;self.unlocked=true;Self::earn(&mut self.players[i],5);
-            self.players[i].pos=q;return "Gate unlocked for everyone.";
+            self.players[i].pos=q;return ("Gate unlocked for everyone.",true);
         }
-        if !self.map.walkable(q,self.unlocked){return "Blocked."}
+        if !self.map.walkable(q,self.unlocked){return ("Blocked.",false)}
         if let Some(j)=self.enemies.iter().position(|e|e.pos==q){
             self.enemies[j].hp-=if p.blade{2}else{1};
             if self.enemies[j].hp<=0{
                 self.enemies.remove(j);Self::earn(&mut self.players[i],10);
                 self.add_item(q,Kind::Food,1);
-                return "Foe defeated. Loot dropped.";
+                return ("Foe defeated. Loot dropped.",true);
             }
-            return "You strike the foe.";
+            return ("You strike the foe.",true);
         }
         // A pet can never permanently obstruct the one-tile gate.
-        if q==self.pet{self.pet=p.pos;self.players[i].pos=q;return "The pet steps aside.";}
-        if self.occupied(q){return "Blocked by an ally."}
-        self.players[i].pos=q;"Moved."
+        if q==self.pet{self.pet=p.pos;self.players[i].pos=q;return ("The pet steps aside.",true);}
+        if self.occupied(q){return ("Blocked by an ally.",false)}
+        self.players[i].pos=q;("Moved.",true)
     }
-    fn pick(&mut self,i:usize)->&'static str{
+    fn pick(&mut self,i:usize)->(&'static str,bool){
         let p=self.players[i];
         let mut got=false;
         for item in self.items.iter_mut().filter(|x|x.pos==p.pos){
@@ -168,22 +171,27 @@ impl World {
             }
         }
         self.items.retain(|x|x.qty>0);
-        if got{"Loot collected."}else{"Nothing you can carry here."}
+        if got{("Loot collected.",true)}else{("Nothing you can carry here.",false)}
     }
-    fn enemy_turn(&mut self,i:usize)->bool{
+    fn enemy_turn(&mut self,i:usize)->Option<&'static str>{
         let target=self.players[i].pos;
-        if safe(target){return false}
+        if safe(target){return None}
         // Only the acting player can be attacked by an enemy turn. Idle
         // companions cannot be starved or killed by another player's key flood.
         let chosen=self.enemies.iter().enumerate().filter(|(_,e)|distance(e.pos,target)<=6)
             .min_by_key(|(_,e)|(distance(e.pos,target),e.id)).map(|(j,_)|j);
-        let Some(j)=chosen else{return false};
+        let Some(j)=chosen else{return None};
         let from=self.enemies[j].pos;
-        if distance(from,target)==1{self.players[i].hp-=1;return true}
+        if distance(from,target)==1{
+            if self.players[i].turns%2==0{
+                self.players[i].hp-=1;return Some("A foe hits you!")
+            }
+            return Some("A foe prepares to strike.")
+        }
         if let Some(q)=self.map.toward(from,target,self.unlocked,|q|self.occupied(q)||safe(q)){
             if q!=target&&!self.occupied(q)&&!safe(q){self.enemies[j].pos=q;}
         }
-        false
+        None
     }
     fn follow(&mut self){
         let Some(owner)=self.owner.and_then(|id|self.player(id))else{return};
@@ -201,8 +209,15 @@ impl World {
             self.add_item(self.map.key,Kind::Key,1);
         }
         if self.tick%12!=0{return}
-        let food:i64=self.items.iter().filter(|i|i.kind==Kind::Food).map(|i|i.qty).sum();
-        if food<10{self.add_item(pos(2,3),Kind::Food,3);self.add_item(pos(4,3),Kind::Food,3);}
+        // Stock the two safe caches independently of abandoned food elsewhere.
+        for supply in [pos(2,3),pos(4,3)]{
+            let count=self.items.iter().find(|i|i.pos==supply&&i.kind==Kind::Food).map_or(0,|i|i.qty);
+            if count==0&&self.items.len()>=MAX_ITEMS{
+                if let Some(j)=self.items.iter().position(|i|i.kind==Kind::Food&&
+                    i.pos!=pos(2,3)&&i.pos!=pos(4,3)){self.items.remove(j);}
+            }
+            self.add_item(supply,Kind::Food,(3-count).max(0));
+        }
         if !self.items.iter().any(|i|i.kind==Kind::Blade)&&!self.players.iter().any(|p|p.blade){
             self.add_item(self.map.blade,Kind::Blade,1);
         }
@@ -220,38 +235,51 @@ impl World {
     pub fn act(&mut self,id:i64,action:Action,now:i64)->Option<Turn>{
         let i=self.players.iter().position(|p|p.id==id)?;
         self.players[i].seen=self.players[i].seen.max(now);
-        if action==Action::Poll {return Some(Turn{player:self.players[i],message:"",end:None})}
-        self.tick=self.tick.saturating_add(1);self.players[i].turns=self.players[i].turns.saturating_add(1);
-        let mut message=match action{
+        if action==Action::Poll {return Some(Turn{player:self.players[i],message:"",warning:None,end:None})}
+        let (message,spent)=match action{
             Action::Move(d)=>self.move_player(i,d),
-            Action::Wait=>"Waited.",
+            Action::Wait=>("Waited.",true),
             Action::Pick=>self.pick(i),
             Action::Eat=>if self.players[i].food>0{
-                let p=&mut self.players[i];p.food-=1;p.hunger=(p.hunger+18).min(HUNGER);p.hp=(p.hp+2).min(HP);
-                "Ate a ration."
-            }else{"No food."},
-            Action::Feed=>if distance(self.players[i].pos,self.pet)==1&&self.players[i].food>0{
-                self.players[i].food-=1;self.owner=Some(id);"The pet follows you."
-            }else{"Stand beside the pet with a ration."},
+                let p=&mut self.players[i];p.food-=1;p.hunger=(p.hunger+RATION_HUNGER).min(HUNGER);p.hp=(p.hp+RATION_HEAL).min(HP);
+                ("Ate a ration.",true)
+            }else{("No food. Pick up rations with G.",false)},
+            Action::Feed=>if self.players[i].food==0{
+                ("No food. Pick up rations with G.",false)
+            }else if distance(self.players[i].pos,self.pet)==1{
+                self.players[i].food-=1;self.owner=Some(id);("The pet follows you.",true)
+            }else{("Stand next to the pet to feed it.",false)},
             Action::Exit=>if self.players[i].pos==self.map.exit&&self.unlocked{
+                self.tick=self.tick.saturating_add(1);
+                self.players[i].turns=self.players[i].turns.saturating_add(1);
                 Self::earn(&mut self.players[i],25);
                 let p=self.remove(id,false)?;
                 self.replenish();
-                return Some(Turn{player:p,message:"Expedition completed.",end:Some(End::Escaped)})
-            }else{"Find the exit beyond the gate."},
+                return Some(Turn{player:p,message:"Expedition completed.",warning:None,end:Some(End::Escaped)})
+            }else{("Find the exit beyond the gate.",false)},
             Action::Poll=>unreachable!(),
         };
-        self.players[i].hunger=(self.players[i].hunger-1).max(0);
-        if self.players[i].hunger==0{self.players[i].hp-=1;message="Starving!";}
-        if self.players[i].hp>0&&self.enemy_turn(i){message="A foe hits you!";}
+        // Invalid actions and menu navigation are free. Trying to eat without
+        // food, feeding from too far away, or walking into walls cannot kill.
+        if !spent{return Some(Turn{player:self.players[i],message,warning:None,end:None})}
+        self.tick=self.tick.saturating_add(1);
+        self.players[i].turns=self.players[i].turns.saturating_add(1);
+        if self.players[i].turns%HUNGER_INTERVAL==0{
+            self.players[i].hunger=(self.players[i].hunger-1).max(0);
+        }
+        let warning=if self.players[i].hunger==0{
+            self.players[i].hp-=1;Some("Starving!")
+        }else if self.players[i].hunger<=8{Some("Hungry — press I or E to eat.")}
+        else{None};
+        let combat=if self.players[i].hp>0{self.enemy_turn(i)}else{None};
         if self.players[i].hp<=0{
             self.players[i].hp=0;
             let p=self.remove(id,true)?;
             self.replenish();
-            return Some(Turn{player:p,message:"You died. Your corpse and belongings remain.",end:Some(End::Dead)})
+            return Some(Turn{player:p,message:"You died. Your corpse and belongings remain.",warning:combat.or(warning),end:Some(End::Dead)})
         }
         self.follow();self.replenish();self.bump();
-        Some(Turn{player:self.players[i],message,end:None})
+        Some(Turn{player:self.players[i],message,warning:combat.or(warning),end:None})
     }
 }
 
@@ -265,17 +293,26 @@ mod tests{
     fn complete_seeded_expeditions_with_real_combat_hunger_and_gate(){
         // A simple scripted explorer follows shortest walkable routes, fights
         // by bumping enemies, collects real items, and eats when needed.
-        for seed in 0..32{
+        for seed in 0..128{
             let mut w=World::new(seed);
             let id=w.join(100).unwrap().id;
-            let targets=[pos(2,3),w.map.blade,w.map.key,w.map.door-1,w.map.exit];
+            // A detour to the supply cache, a pet, a few wrong moves and
+            // pauses simulate imperfect exploration before finding the gate.
+            for _ in 0..12{
+                let t=w.act(id,Action::Wait,100).unwrap();assert_eq!(t.end,None);
+            }
+            for _ in 0..6{
+                let t=w.act(id,Action::Move(Dir::Up),100).unwrap();assert_eq!(t.end,None);
+            }
+            let targets=[pos(2,3),pos(4,2),w.map.blade,w.map.key,w.map.door-1,w.map.exit];
             let mut stage=0;
             let mut cleared=false;
             for _ in 0..350{
                 let p=w.player(id).unwrap();
                 let action=if (p.hunger<=12||p.hp<=8)&&p.food>0{Action::Eat}
-                else if stage==3&&p.pos==targets[stage]{Action::Move(Dir::Right)}
-                else if stage==4&&p.pos==targets[stage]{Action::Exit}
+                else if stage==1&&p.pos==targets[stage]{Action::Feed}
+                else if stage==4&&p.pos==targets[stage]{Action::Move(Dir::Right)}
+                else if stage==5&&p.pos==targets[stage]{Action::Exit}
                 else if p.pos==targets[stage]{Action::Pick}
                 else{
                     let q=w.map.toward(p.pos,targets[stage],w.unlocked,|_|false).expect("reachable target");
@@ -286,12 +323,60 @@ mod tests{
                 if t.end==Some(End::Escaped){cleared=true;break}
                 assert_ne!(t.end,Some(End::Dead),"seed {seed} stage {stage}: {:?}",t);
                 if stage==0&&action==Action::Pick {stage=1;}
-                else if stage==1&&t.player.blade{stage=2;}
-                else if stage==2&&t.player.key{stage=3;}
-                else if stage==3&&w.unlocked{stage=4;}
+                else if stage==1&&w.owner==Some(id){stage=2;}
+                else if stage==2&&t.player.blade{stage=3;}
+                else if stage==3&&t.player.key{stage=4;}
+                else if stage==4&&w.unlocked{stage=5;}
             }
             assert!(cleared,"seed {seed} did not escape");
         }
+    }
+    #[test]
+    fn hunger_eating_and_failed_actions_are_forgiving_but_starvation_still_kills(){
+        let mut w=World::new(7);
+        let id=w.join(100).unwrap().id;
+        for _ in 0..20{
+            let t=w.act(id,Action::Move(Dir::Up),100).unwrap();
+            assert_eq!((t.player.turns,t.player.hunger,t.player.hp),(0,HUNGER,HP));
+            assert_eq!(w.act(id,Action::Feed,100).unwrap().player.turns,0);
+        }
+        for _ in 0..12{w.act(id,Action::Wait,100).unwrap();}
+        assert_eq!(w.player(id).unwrap().hunger,HUNGER-4);
+        w.players[0].hunger=5;w.players[0].hp=4;
+        let t=w.act(id,Action::Eat,100).unwrap();
+        assert_eq!((t.player.hunger,t.player.hp,t.player.food),(29,8,2));
+        w.players[0].food=0;
+        assert_eq!(w.act(id,Action::Eat,100).unwrap().player.turns,t.player.turns);
+        w.players[0].hunger=0;w.players[0].hp=1;
+        assert_eq!(w.act(id,Action::Wait,100).unwrap().end,Some(End::Dead));
+    }
+    #[test]
+    fn adjacent_enemy_warns_before_alternating_attacks(){
+        let mut w=World::new(9);
+        let id=w.join(100).unwrap().id;
+        let (a,b)=(0..CELLS).filter(|&p|w.map.walkable(p,false)&&!safe(p)&&p!=w.pet)
+            .find_map(|a|neighbors(a).find(|&b|w.map.walkable(b,false)&&!safe(b)&&b!=w.pet).map(|b|(a,b))).unwrap();
+        w.players[0].pos=a;w.enemies=vec![Enemy{id:0,pos:b,hp:3}];
+        let first=w.act(id,Action::Wait,100).unwrap();
+        assert_eq!(first.player.hp,HP);
+        assert_eq!(first.warning,Some("A foe prepares to strike."));
+        let second=w.act(id,Action::Wait,100).unwrap();
+        assert_eq!(second.player.hp,HP-1);
+        assert_eq!(second.warning,Some("A foe hits you!"));
+    }
+    #[test]
+    fn safe_ration_caches_replenish_even_with_remote_abandoned_food(){
+        let mut w=World::new(5);
+        w.items.retain(|i|i.kind!=Kind::Food);
+        for p in 0..CELLS{
+            if p!=pos(2,3)&&p!=pos(4,3){w.add_item(p,Kind::Food,8);}
+        }
+        assert_eq!(w.items.len(),MAX_ITEMS);
+        w.tick=12;w.replenish();
+        for p in [pos(2,3),pos(4,3)]{
+            assert!(w.items.iter().any(|i|i.pos==p&&i.kind==Kind::Food&&i.qty>=3));
+        }
+        assert!(w.valid());
     }
     #[test]
     fn pet_follows_last_feeder_and_steps_aside_in_corridor(){

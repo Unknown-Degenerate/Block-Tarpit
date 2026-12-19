@@ -140,7 +140,7 @@ solved or partly rearranged by previous players. Implemented on
 
 ## Milestone 3 — The Depths
 
-v0.10.0 preview on `games/the-depths`. An original persistent shared roguelike,
+v0.10.1 preview on `games/the-depths`. An original persistent shared roguelike,
 separate from the Counter and Rogue Access.
 
 - Implemented one 29 × 15 procedurally generated floor with eight-player
@@ -152,9 +152,12 @@ separate from the Counter and Rogue Access.
   bounded enemies/items/corpses and independent high-score tracking.
 - Immediate controls and pseudonymous WHO display; no host, SSH credential
   or source-address exposure in gameplay.
-- Automatic checks for 128 seeded maps, 32 complete model expeditions,
+- Automatic checks for 128 seeded maps, 128 complete model expeditions,
   concurrency, persistence, death, gear and pet transfer. Four concurrent
   local sessions and single-key PTY tests passed.
+- v0.10.1 adds an explicit inventory with ration and pet actions, gentler
+  hunger and combat pacing, safe replenishing food caches and free failed
+  actions. Existing dungeon geometry and databases remain compatible.
 - Pending: Docker SSH and measured collective resource caps, human
   difficulty balancing, and eventual multi-floor expansion. No rotation
   change or stable merge before deployment validation.

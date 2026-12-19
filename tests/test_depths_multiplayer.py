@@ -18,12 +18,29 @@ class DepthsSessions(Sessions):
     def latest(self,p):
         for m in reversed(list(FRAME.finditer(self.outputs[p]))):
             rows=self.outputs[p][m.end():].splitlines()
+            if not rows or not rows[0].startswith(b"I INVENTORY"):continue
+            rows=rows[3:]  # two control lines and the action message
             if len(rows)<17 or not rows[15].startswith(b"@ YOU") or not rows[16].startswith(b"Pet:"):
                 continue
             if any(len(r)!=29 for r in rows[:15]):continue
             return dict(id=int(m[1]),players=int(m[2]),revision=int(m[3]),turns=int(m[4]),
                         hp=int(m[5]),hunger=int(m[6]),food=int(m[7]),key=m[8],blade=m[9],
                         score=int(m[10]),board=rows[:15],pet=rows[16])
+
+    def wait_inventory(self,p,turns,food,message=None,timeout=10):
+        deadline=time.monotonic()+timeout
+        while time.monotonic()<deadline:
+            for m in reversed(list(FRAME.finditer(self.outputs[p]))):
+                rows=self.outputs[p][m.end():].splitlines()
+                if len(rows)<9 or rows[0]!=b"INVENTORY":continue
+                if int(m[4])==turns and int(m[7])==food and (message is None or message in rows[8]):
+                    assert rows[1].startswith(f"RATIONS {food}/8".encode())
+                    return rows
+            for k,_ in self.selector.select(0.1):
+                chunk=os.read(k.fileobj.fileno(),8192)
+                if chunk:self.outputs[k.data].extend(chunk)
+                else:self.selector.unregister(k.fileobj)
+        raise AssertionError(bytes(self.outputs[p][-2000:]))
 
 def verify(command,env):
     s=DepthsSessions(command,env)
@@ -38,12 +55,20 @@ def verify(command,env):
         moved=s.wait(a,lambda f:f["turns"]==4 and f["board"][2][4]==ord("@"))
         for peer in (b,c,d):
             s.wait(peer,lambda f:f["revision"]>=moved["revision"] and f["board"][2][4]==ord("A"))
-        # Last feeder becomes the shared pet owner; the pet follows on later turns.
-        s.send(a,b"f")
-        fed=s.wait(a,lambda f:f["pet"]==f"Pet: follows P{first[0]['id']}".encode())
-        assert fed["food"]==2
+        # The inventory lists the actual carried rations, lets us feed/eat
+        # with one byte, and does not spend a turn opening or closing it.
+        s.send(a,b"i")
+        menu=s.wait_inventory(a,4,3)
+        assert b"PET IN REACH: YES" in menu
+        s.send(a,b"w2")  # movement is ignored while browsing the menu
+        s.wait_inventory(a,5,2,b"The pet follows you.")
+        s.send(a,b"1")
+        s.wait_inventory(a,6,1,b"Ate a ration.")
+        s.send(a,b"i")
+        fed=s.wait(a,lambda f:f["turns"]==6 and f["pet"]==f"Pet: follows P{first[0]['id']}".encode())
+        assert fed["food"]==1 and fed["hunger"]>=38
         s.send(a,b"a")
-        followed=s.wait(a,lambda f:f["turns"]==6 and f["board"][2][4]==ord("p"))
+        followed=s.wait(a,lambda f:f["turns"]==7 and f["board"][2][4]==ord("p"))
         assert followed["board"][2][3]==ord("@")
         s.send(b,b"?")
         # WHO has no Enter requirement and only generated player identifiers.
@@ -63,7 +88,30 @@ def verify(command,env):
         assert frame["id"] not in ids and frame["pet"]==b"Pet: unclaimed"
         assert tuple(tuple(x for x,c in enumerate(row) if c==ord("#")) for row in frame["board"])==original_walls
         s.quit(fresh)
-        print("PASS: four players, real-time shared movement, pet feeding/following, WHO, persistent floor and new IDs")
+        print("PASS: four players, real-time shared movement, inventory eating and pet feeding/following, WHO, persistent floor and new IDs")
+    finally:s.close()
+
+def verify_inventory_healing(command,env,path):
+    # Disposable fixture: prove the real inventory action restores both
+    # health and hunger, and an empty pack does not spend another turn.
+    s=DepthsSessions(command,env)
+    try:
+        a=s.connect();pid=s.latest(a)["id"]
+        with sqlite3.connect(path) as db:
+            db.execute("UPDATE depths_players SET hp=3,hunger=5,food=1 WHERE id=?",(pid,))
+            db.execute("UPDATE depths_world SET revision=revision+1")
+        s.wait(a,lambda f:f["hp"]==3 and f["hunger"]==5 and f["food"]==1)
+        s.send(a,b"i")
+        s.wait_inventory(a,0,1)
+        s.send(a,b"1")
+        s.wait_inventory(a,1,0,b"Ate a ration.")
+        s.send(a,b"2")
+        s.wait_inventory(a,1,0,b"No food.")
+        s.send(a,b"i")
+        healed=s.wait(a,lambda f:f["turns"]==1 and f["food"]==0)
+        assert (healed["hp"],healed["hunger"])==(7,29),healed
+        s.quit(a)
+        print("PASS: inventory ration heals 4 HP and restores 24 hunger, failed feeding spends no turn")
     finally:s.close()
 
 def verify_death_and_score(command,env,path):
@@ -135,6 +183,8 @@ if __name__=="__main__":
             path=str(Path(d)/"world.sqlite3")
             env=dict(os.environ,TARPIT_DEPTHS_DB=path)
             verify(command,env)
+            healing=str(Path(d)/"healing.sqlite3")
+            verify_inventory_healing(command,dict(env,TARPIT_DEPTHS_DB=healing),healing)
             death=str(Path(d)/"death.sqlite3")
             verify_death_and_score(command,dict(env,TARPIT_DEPTHS_DB=death),death)
             escape=str(Path(d)/"escape.sqlite3")

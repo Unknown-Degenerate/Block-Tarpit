@@ -11,7 +11,12 @@ const PACE:Duration=Duration::from_millis(100);
 const SAVE:Duration=Duration::from_secs(30);
 fn now()->i64{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs().min(i64::MAX as u64) as i64}
 fn storage(_:rusqlite::Error)->io::Error{io::Error::other("shared dungeon storage unavailable")}
-fn key_action(key:u8)->Option<Action>{
+fn key_action(key:u8,inventory:bool)->Option<Action>{
+    if inventory{
+        return match key.to_ascii_lowercase(){
+            b'1'|b'e'=>Some(Action::Eat),b'2'|b'f'=>Some(Action::Feed),_=>None
+        };
+    }
     Some(match key.to_ascii_lowercase(){
         b'w'|b'k'=>Action::Move(Dir::Up),b'a'|b'h'=>Action::Move(Dir::Left),
         b's'|b'j'=>Action::Move(Dir::Down),b'd'|b'l'=>Action::Move(Dir::Right),
@@ -22,12 +27,29 @@ fn key_action(key:u8)->Option<Action>{
 fn zone(p:Pos)->&'static str{
     if safe(p){"entry"}else if p%WIDTH<GATE_X{"western galleries"}else if p%WIDTH>GATE_X{"eastern galleries"}else{"gate"}
 }
-fn draw(out:&mut impl Write,w:&World,p:Player,message:&str,who:bool,interactive:bool)->io::Result<()>{
+fn draw(out:&mut impl Write,w:&World,p:Player,message:&str,who:bool,inventory:bool,interactive:bool)->io::Result<()>{
     if interactive{write!(out,"\x1b[2J\x1b[H")?;}
     writeln!(out,"THE DEPTHS | SHARED DUNGEON")?;
     writeln!(out,"PLAYER P{} | PLAYERS {}/{} | REVISION {} | TURNS {}",p.id,w.players.len(),MAX_PLAYERS,w.revision,p.turns)?;
     writeln!(out,"HP {}/{} | HUNGER {}/{} | FOOD {} | KEY {} | BLADE {} | SCORE {}",
         p.hp,HP,p.hunger,HUNGER,p.food,if p.key{"Y"}else{"N"},if p.blade{"Y"}else{"N"},p.score)?;
+    if inventory{
+        writeln!(out,"INVENTORY")?;
+        writeln!(out,"RATIONS {}/{} | 1/E EAT | 2/F FEED PET",p.food,MAX_FOOD)?;
+        writeln!(out,"Eat: restores up to {} hunger and {} HP.",RATION_HUNGER,RATION_HEAL)?;
+        writeln!(out,"Feed: one ration; pet must be next to you.")?;
+        writeln!(out,"PET IN REACH: {}",if distance(p.pos,w.pet)==1{"YES"}else{"NO"})?;
+        writeln!(out,"KEY: {}",if p.key{"Carried — used automatically at the locked gate"}else{"None"})?;
+        writeln!(out,"BLADE: {}",if p.blade{"Equipped — 2 damage"}else{"None — unarmed damage 1"})?;
+        writeln!(out,"I / ESC BACK | Q QUIT")?;
+        writeln!(out,"{message}")?;
+        return out.flush();
+    }
+    // Important controls and feedback come before the map, so they remain
+    // visible even in a short SSH terminal.
+    writeln!(out,"I INVENTORY | E EAT | F FEED | G PICK | Q QUIT")?;
+    writeln!(out,"WASD/HJKL MOVE/ATTACK | . WAIT | > EXIT | ? WHO")?;
+    writeln!(out,"{message}")?;
     for y in 0..HEIGHT{
         for x in 0..WIDTH{
             let cell=pos(x,y);
@@ -47,7 +69,7 @@ fn draw(out:&mut impl Write,w:&World,p:Player,message:&str,who:bool,interactive:
         }
         writeln!(out)?;
     }
-    writeln!(out,"@ YOU  A-H ALLY  g FOE  p PET  + LOCK  ? KEY  ! FOOD  ) BLADE  % CORPSE  > EXIT")?;
+    writeln!(out,"@ YOU A-H ALLY g FOE p PET + LOCK ? KEY ! FOOD ) BLADE % CORPSE > EXIT")?;
     write!(out,"Pet: ")?;
     if let Some(id)=w.owner{writeln!(out,"follows P{id}")?;}else{writeln!(out,"unclaimed")?;}
     if who{
@@ -60,8 +82,6 @@ fn draw(out:&mut impl Write,w:&World,p:Player,message:&str,who:bool,interactive:
             writeln!(out,"% P{} | {} | deceased",c.id,zone(c.pos))?;
         }
     }
-    writeln!(out,"WASD/HJKL MOVE/ATTACK | . WAIT | G PICK | E EAT | F FEED | > EXIT | ? WHO | Q QUIT")?;
-    writeln!(out,"{message}")?;
     out.flush()
 }
 fn save(rec:Option<&Recorder>,p:Player,start:Instant,outcome:Outcome){
@@ -73,9 +93,9 @@ fn run(out:&mut impl Write,input:Receiver<u8>,store:&mut Store,rec:Option<&Recor
     };
     let mut w=initial.world;let mut p=initial.turn.player;let id=p.id;
     let start=Instant::now();let mut next_poll=start+POLL;let mut next_save=start+SAVE;
-    let mut who=false;let mut status=initial.turn.message;
+    let mut who=false;let mut inventory=false;let mut status=initial.turn.message.to_string();
     let result:io::Result<Outcome>=(||{
-        draw(out,&w,p,status,who,interactive)?;
+        draw(out,&w,p,&status,who,inventory,interactive)?;
         loop{
             if Instant::now()>=next_save{save(rec,p,start,Outcome::Playing);next_save=Instant::now()+SAVE;}
             if Instant::now()>=next_poll{
@@ -83,19 +103,34 @@ fn run(out:&mut impl Write,input:Receiver<u8>,store:&mut Store,rec:Option<&Recor
                     writeln!(out,"SESSION EXPIRED")?;return Ok(Outcome::Disconnect)
                 };
                 let changed=v.world.revision!=w.revision;p=v.turn.player;w=v.world;
-                if changed{draw(out,&w,p,status,who,interactive)?;}
+                if changed{draw(out,&w,p,&status,who,inventory,interactive)?;}
                 next_poll=Instant::now()+POLL;
             }
             match input.recv_timeout(next_poll.min(next_save).saturating_duration_since(Instant::now())){
                 Ok(b'q'|b'Q'|3)=>return Ok(Outcome::Quit),
-                Ok(b'?')=>{who=!who;draw(out,&w,p,status,who,interactive)?;thread::sleep(PACE);}
+                Ok(b'i'|b'I')=>{
+                    inventory=!inventory;who=false;
+                    draw(out,&w,p,&status,who,inventory,interactive)?;thread::sleep(PACE);
+                }
+                Ok(27)=>{
+                    inventory=false;who=false;
+                    draw(out,&w,p,&status,who,inventory,interactive)?;thread::sleep(PACE);
+                }
+                Ok(b'?')=>{
+                    inventory=false;who=!who;
+                    draw(out,&w,p,&status,who,inventory,interactive)?;thread::sleep(PACE);
+                }
                 Ok(k)=>{
-                    if let Some(action)=key_action(k){
+                    if let Some(action)=key_action(k,inventory){
                         let Some(v)=store.action(id,action,now()).map_err(storage)?else{
                             writeln!(out,"SESSION EXPIRED")?;return Ok(Outcome::Disconnect)
                         };
-                        w=v.world;p=v.turn.player;status=v.turn.message;
-                        draw(out,&w,p,status,who,interactive)?;
+                        w=v.world;p=v.turn.player;
+                        status=match v.turn.warning{
+                            Some(warning)=>format!("{} {}",v.turn.message,warning),
+                            None=>v.turn.message.to_string()
+                        };
+                        draw(out,&w,p,&status,who,inventory,interactive)?;
                         match v.turn.end{
                             Some(End::Dead)=>return Ok(Outcome::Dead),
                             Some(End::Escaped)=>return Ok(Outcome::Cleared),
