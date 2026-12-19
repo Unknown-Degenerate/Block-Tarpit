@@ -20,6 +20,7 @@ CASES={
     "the-counter":(b"THE COUNTER | SHARED ROOM",b"d",b"MOVES 1"),
     "the-depths":(b"THE DEPTHS | SHARED DUNGEON",b".",b"TURNS 1"),
     "packet-paddle":(b"PACKET PADDLE",b"1",b"SOLO | YOU LEFT"),
+    "brute-force-bricks":(b"BRUTE FORCE BRICKS",b"a",b"PADDLE COL 19"),
 }
 
 def run_case(game,command,env=None):
@@ -51,6 +52,9 @@ def run_case(game,command,env=None):
         if game=="packet-paddle":
             os.write(master,b"w")
             wait_for(b"PADDLE ROW 6",timeout=4)
+        if game=="brute-force-bricks":
+            os.write(master,b" ")
+            wait_for(b"BALL ACTIVE",timeout=4)
         if game=="the-depths":
             os.write(master,b"i")
             wait_for(b"RATIONS 3/8 | 1/E EAT | 2/F FEED PET",timeout=4)

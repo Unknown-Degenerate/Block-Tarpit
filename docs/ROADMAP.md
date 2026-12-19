@@ -200,9 +200,21 @@ single-key menus/movement. The branch pins Packet Paddle for SSH testing.
 passed; real Docker SSH, measured resource ceilings and human balance
 remain release gates. See [Packet Paddle README](../src/games/packet_paddle/README.md).
 
+## Milestone 6 — Brute Force Bricks (v0.13.0 preview)
+
+Original six-stage brick-breaking campaign on `games/brute-force-bricks`.
+Deterministic angled rebounds, progressively faster stages, multi-hit bricks,
+falling wide/slow/life/piercing pickups, independent scores and single-key
+controls. A legal-action simulation cleared all stages in 278 simulated
+seconds with 14,740 points. All 113 Rust tests and genuine local PTY
+movement, full idle-loss, score persistence and hangup tests passed. Real
+Docker SSH, measured resource ceilings and human balance remain release
+gates. The branch pins Brute Force Bricks for SSH tests.
+See [Brute Force Bricks README](../src/games/brute_force_bricks/README.md).
+
 ## Next milestones
 
-- `games/brute-force-bricks` (next), `games/packet-crossing`,
+- `games/packet-crossing` (next),
   `games/port-invaders`: implement one original
   terminal title per branch, prioritizing deterministic time steps,
   accessible controls, original designs and bounded game state.

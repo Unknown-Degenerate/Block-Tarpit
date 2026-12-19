@@ -23,17 +23,18 @@ jobs:
       - run: python3 tests/test_counter_multiplayer.py
       - run: python3 tests/test_depths_multiplayer.py
       - run: python3 tests/test_packet_paddle_pty.py --complete
+      - run: python3 tests/test_brute_force_bricks_pty.py --complete
   container:
     strategy:
       matrix:
-        game: [block-tarpit, rogue-access, the-counter, the-depths, packet-paddle]
+        game: [block-tarpit, rogue-access, the-counter, the-depths, packet-paddle, brute-force-bricks]
     env:
       TARPIT_CPU_LIMIT: "0.50"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       # A test-only roster exercises each real SSH game independently of UTC date.
-      - if: matrix.game != 'packet-paddle'
+      - if: matrix.game != 'brute-force-bricks'
         run: printf '%s\n' "${{ matrix.game }}" > rotation.conf
       - run: docker compose up -d --build
       - name: Verify selected game
@@ -62,9 +63,12 @@ jobs:
           elif [ "${{ matrix.game }}" = the-depths ]; then
             grep -F 'THE DEPTHS | SHARED DUNGEON' result.txt
             docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='the-depths';" | grep -E '^[1-9][0-9]*$'
-          else
+          elif [ "${{ matrix.game }}" = packet-paddle ]; then
             grep -F 'PACKET PADDLE' result.txt
             docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='packet-paddle';" | grep -E '^[1-9][0-9]*$'
+          else
+            grep -F 'BRUTE FORCE BRICKS' result.txt
+            docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='brute-force-bricks';" | grep -E '^[1-9][0-9]*$'
           fi
       - run: python3 tests/test_live_keypress.py --ssh "${{ matrix.game }}"
       - if: matrix.game == 'block-tarpit'
@@ -75,6 +79,8 @@ jobs:
         run: python3 tests/test_depths_multiplayer.py --ssh
       - if: matrix.game == 'packet-paddle'
         run: python3 tests/test_packet_paddle_pty.py --ssh
+      - if: matrix.game == 'brute-force-bricks'
+        run: python3 tests/test_brute_force_bricks_pty.py --ssh --complete
       - if: matrix.game == 'rogue-access'
         name: Verify turn-based input and a clean exit
         run: |

@@ -5,6 +5,7 @@ mod the_counter;
 mod the_depths;
 mod nethack;
 mod packet_paddle;
+mod brute_force_bricks;
 
 use std::io;
 
@@ -16,6 +17,7 @@ pub enum GameId {
     TheDepths,
     NetHack,
     PacketPaddle,
+    BruteForceBricks,
 }
 impl GameId {
     pub fn from_id(id: &str) -> Option<Self> {
@@ -26,6 +28,7 @@ impl GameId {
             "the-depths" => Some(Self::TheDepths),
             "nethack" => Some(Self::NetHack),
             "packet-paddle" => Some(Self::PacketPaddle),
+            "brute-force-bricks" => Some(Self::BruteForceBricks),
             _ => None,
         }
     }
@@ -38,6 +41,7 @@ impl GameId {
             Self::TheDepths => "the-depths",
             Self::NetHack => "nethack",
             Self::PacketPaddle => "packet-paddle",
+            Self::BruteForceBricks => "brute-force-bricks",
         }
     }
 }
@@ -51,5 +55,6 @@ pub fn launch(game: GameId) -> io::Result<()> {
         GameId::TheDepths => the_depths::launch(),
         GameId::NetHack => nethack::launch(),
         GameId::PacketPaddle => packet_paddle::launch(),
+        GameId::BruteForceBricks => brute_force_bricks::launch(),
     }
 }
