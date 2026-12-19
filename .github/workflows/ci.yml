@@ -17,13 +17,15 @@ jobs:
       - run: python3 tests/test_garbage_formations.py
       - run: python3 tests/test_rotation.py
       - run: python3 tests/test_counter_schema.py
+      - run: python3 tests/test_depths_schema.py
       - run: cargo build --release
       - run: python3 tests/test_live_keypress.py
       - run: python3 tests/test_counter_multiplayer.py
+      - run: python3 tests/test_depths_multiplayer.py
   container:
     strategy:
       matrix:
-        game: [block-tarpit, rogue-access, the-counter]
+        game: [block-tarpit, rogue-access, the-counter, the-depths]
     env:
       TARPIT_CPU_LIMIT: "0.50"
     runs-on: ubuntu-latest
@@ -50,15 +52,20 @@ jobs:
             grep -F 'Interactive verification required' result.txt
             grep -F 'ROGUE ACCESS' result.txt
             docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='rogue-access';" | grep -E '^[1-9][0-9]*$'
-          else
+          elif [ "${{ matrix.game }}" = the-counter ]; then
             grep -F 'THE COUNTER | SHARED ROOM' result.txt
             docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='the-counter';" | grep -E '^[1-9][0-9]*$'
+          else
+            grep -F 'THE DEPTHS | SHARED DUNGEON' result.txt
+            docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='the-depths';" | grep -E '^[1-9][0-9]*$'
           fi
       - run: python3 tests/test_live_keypress.py --ssh "${{ matrix.game }}"
       - if: matrix.game == 'block-tarpit'
         run: python3 tests/test_duel_ssh.py
       - if: matrix.game == 'the-counter'
         run: python3 tests/test_counter_multiplayer.py --ssh
+      - if: matrix.game == 'the-depths'
+        run: python3 tests/test_depths_multiplayer.py --ssh
       - if: matrix.game == 'rogue-access'
         name: Verify turn-based input and a clean exit
         run: |

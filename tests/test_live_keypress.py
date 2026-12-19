@@ -18,6 +18,7 @@ CASES={
     "block-tarpit":(b"ACCESS VERIFICATION",b"x",b"SCORE: 5"),
     "rogue-access":(b"ROGUE ACCESS",b".",b"TURNS 1"),
     "the-counter":(b"THE COUNTER | SHARED ROOM",b"d",b"MOVES 1"),
+    "the-depths":(b"THE DEPTHS | SHARED DUNGEON",b".",b"TURNS 1"),
 }
 
 def run_case(game,command,env=None):
@@ -76,5 +77,6 @@ if __name__=="__main__":
     else:
         with tempfile.TemporaryDirectory() as directory:
             for game in CASES:
-                env=dict(os.environ,TARPIT_COUNTER_DB=str(pathlib.Path(directory)/"counter.sqlite3")) if game=="the-counter" else None
+                env=dict(os.environ,TARPIT_COUNTER_DB=str(pathlib.Path(directory)/"counter.sqlite3"),
+                         TARPIT_DEPTHS_DB=str(pathlib.Path(directory)/"depths.sqlite3"))
                 run_case(game,[args.binary,"--game",game],env)

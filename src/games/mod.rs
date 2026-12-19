@@ -2,6 +2,7 @@
 mod block_tarpit;
 mod rogue_access;
 mod the_counter;
+mod the_depths;
 
 use std::io;
 
@@ -10,6 +11,7 @@ pub enum GameId {
     BlockTarpit,
     RogueAccess,
     TheCounter,
+    TheDepths,
 }
 impl GameId {
     pub fn from_id(id: &str) -> Option<Self> {
@@ -17,6 +19,7 @@ impl GameId {
             "block-tarpit" => Some(Self::BlockTarpit),
             "rogue-access" => Some(Self::RogueAccess),
             "the-counter" => Some(Self::TheCounter),
+            "the-depths" => Some(Self::TheDepths),
             _ => None,
         }
     }
@@ -26,6 +29,7 @@ impl GameId {
             Self::BlockTarpit => "block-tarpit",
             Self::RogueAccess => "rogue-access",
             Self::TheCounter => "the-counter",
+            Self::TheDepths => "the-depths",
         }
     }
 }
@@ -36,5 +40,6 @@ pub fn launch(game: GameId) -> io::Result<()> {
         GameId::BlockTarpit => block_tarpit::launch(),
         GameId::RogueAccess => rogue_access::launch(),
         GameId::TheCounter => the_counter::launch(),
+        GameId::TheDepths => the_depths::launch(),
     }
 }

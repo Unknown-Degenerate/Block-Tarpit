@@ -3,3 +3,4 @@
 
 __pycache__/
 /counter.sqlite3*
+/depths.sqlite3*

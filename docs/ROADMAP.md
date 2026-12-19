@@ -140,21 +140,26 @@ solved or partly rearranged by previous players. Implemented on
 
 ## Milestone 3 — The Depths
 
-The attached design describes a single procedural dungeon under the hall.
-Build an original shared roguelike on `games/the-depths`:
+v0.10.0 preview on `games/the-depths`. An original persistent shared roguelike,
+separate from the Counter and Rogue Access.
 
-- One procedurally generated, solvable floor, permadeath, hunger, a locked
-  door, and a pet. A pet follows the last player who fed it.
-- Player death leaves a corpse and bounded loot at the cell of death.
-  Movement, hunger, death, pet ownership and loot transfer are server-side
-  transactional state changes. Cap corpses and items, age out abandoned
-  sessions, and avoid infinite world growth.
-- A `who` in-game command lists pseudonymous active characters/bodies,
-  current room and game name. Never expose source addresses, actual SSH
-  usernames, credentials or host information through that command.
-- Distinct original rules, map generation and enemies; no copied NetHack
-  levels or intentionally unsolvable challenge. Test concurrent actions,
-  disconnected players, food, door/key reachability, death and loot ownership.
+- Implemented one 29 × 15 procedurally generated floor with eight-player
+  capacity, hunger, combat, permadeath, a locked gate and discoverable key.
+- A pet follows the last player who fed it; ownership clears on death or
+  disconnect. Dead characters leave loot and bounded corpses, and other
+  players can pick them up.
+- Transactional SQLite world state, persistent seed, 30-second leases,
+  bounded enemies/items/corpses and independent high-score tracking.
+- Immediate controls and pseudonymous WHO display; no host, SSH credential
+  or source-address exposure in gameplay.
+- Automatic checks for 128 seeded maps, 32 complete model expeditions,
+  concurrency, persistence, death, gear and pet transfer. Four concurrent
+  local sessions and single-key PTY tests passed.
+- Pending: Docker SSH and measured collective resource caps, human
+  difficulty balancing, and eventual multi-floor expansion. No rotation
+  change or stable merge before deployment validation.
+
+See [The Depths README](../src/games/the_depths/README.md).
 
 ## Milestone 4 — NetHack, then original arcade games
 
