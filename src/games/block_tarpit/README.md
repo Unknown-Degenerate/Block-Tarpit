@@ -286,3 +286,12 @@ python3 tests/test_duel_ssh.py
 
 The earlier v0.7.2 and v0.7.3 Rust passes are operator-reported. New
 v0.7.4 Rust, live multiplayer and SSH validation remains pending.
+
+## Operator bot exhibitions
+
+```sh
+FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game block-tarpit
+```
+
+This local exhibition runs separately from SSH gameplay. Later defensive
+opponents and cascade mechanics live on the active Block-Tarpit branch.

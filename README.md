@@ -1,5 +1,12 @@
 # Fail2Play — Brute Force Bricks
 
+**Branch release: v0.13.1 preview · `games/brute-force-bricks`**
+
+Six repeating layouts, armor, steel, multiball, glide and combos. The expanded original 24-layout Sentinel campaign and charge/laser controls are available in the later [v0.14.0 benchmark branch](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/local-bot-loadtest), not this older preview.
+
+[Detailed gameplay, controls, scoring and validation](src/games/brute_force_bricks/README.md).
+Full human campaign and resource testing remain pending.
+
 **v0.13.1 preview · `games/brute-force-bricks`**
 
 Brute Force Bricks is an original single-player terminal arcade game with
