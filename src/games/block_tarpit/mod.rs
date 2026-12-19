@@ -1,3 +1,4 @@
+mod cascade;
 mod defense;
 mod multiplayer;
 mod garbage;
@@ -68,6 +69,8 @@ struct Piece {
 #[derive(Clone)]
 struct Game {
     board: [[u8; WIDTH]; HEIGHT],
+    bonds: cascade::Grid,
+    cascade_bonus: u32,
     active: Piece,
     next_kind: usize,
     drawn: [u64; 7],
@@ -87,6 +90,8 @@ impl Game {
     fn new(seed: u64) -> Self {
         let mut game = Self {
             board: [[0; WIDTH]; HEIGHT],
+            bonds: [[0; WIDTH]; HEIGHT],
+            cascade_bonus: 0,
             active: Piece { x: 0, y: 0, cells: vec![], kind: 0 },
             next_kind: 0,
             drawn: [0; 7],
@@ -156,20 +161,10 @@ impl Game {
         }
     }
     fn clear_rows(&mut self) -> u32 {
-        let mut cleared = 0u32;
-        let mut new = [[0; WIDTH]; HEIGHT];
-        let mut dst = HEIGHT;
-        for row in self.board.iter().rev() {
-            if row.iter().all(|&v| v != 0) {
-                self.rows = self.rows.saturating_add(1);
-                cleared += 1;
-                if self.versus { self.versus_rows = self.versus_rows.saturating_add(1); }
-            } else {
-                dst -= 1;
-                new[dst] = *row;
-            }
-        }
-        self.board = new;
+        let (cleared,bonus)=cascade::clear(&mut self.board,&mut self.bonds);
+        self.cascade_bonus=bonus;
+        self.rows=self.rows.saturating_add(cleared as u64);
+        if self.versus { self.versus_rows=self.versus_rows.saturating_add(cleared as u64); }
         cleared
     }
     fn lock(&mut self) -> u32 {
@@ -180,9 +175,8 @@ impl Game {
             self.dead=true;
             return 0;
         }
-        for &(dx,dy) in &self.active.cells {
-            self.board[(self.active.y+dy) as usize][(self.active.x+dx) as usize] = (self.active.kind + 1) as u8;
-        }
+        cascade::place(&mut self.board,&mut self.bonds,&self.active.cells,
+            self.active.x,self.active.y,(self.active.kind+1) as u8);
         self.placed = self.placed.saturating_add(1);
         if self.versus { self.versus_placed=self.versus_placed.saturating_add(1); }
         let cleared=self.clear_rows();
@@ -218,9 +212,10 @@ impl Game {
         // Row zero is the top of the hidden buffer, not the visible ceiling.
         // Overflow past it ends the game without silently deleting blocks.
         if self.board[0].iter().any(|&v|v!=0) { self.dead=true; return; }
-        for y in 0..HEIGHT-1 { self.board[y]=self.board[y+1]; }
+        for y in 0..HEIGHT-1 { self.board[y]=self.board[y+1]; self.bonds[y]=self.bonds[y+1]; }
         self.board[HEIGHT-1]=std::array::from_fn(|x|
             if mask & (1 << (WIDTH-1-x)) != 0 { GARBAGE_KIND } else { 0 });
+        self.bonds[HEIGHT-1]=cascade::garbage_bonds(&self.board[HEIGHT-1]);
         // The rising stack may lift the active piece by one cell.
         if !self.fits(&self.active) && !self.shift(0,-1) { self.dead=true; }
     }
@@ -273,7 +268,9 @@ impl Game {
     fn render_with_notice(&self,out:&mut impl Write,secs:u64,interactive:bool,rival:Option<&Rival>,notice:Option<Notice>)->io::Result<()> {
         if interactive { write!(out, "\x1b[2J\x1b[H")?; }
         writeln!(out, "ACCESS VERIFICATION")?;
-        writeln!(out, "{} lines for release | ELAPSED {:>5}s", RELEASE_LINES, secs)?;
+        write!(out, "{} lines for release | ELAPSED {:>5}s", RELEASE_LINES, secs)?;
+        if self.cascade_bonus>0 {write!(out," | CASCADE +{}",self.cascade_bonus)?;}
+        writeln!(out)?;
         if let Some(duel)=rival {
             if notice.is_some() {
                 writeln!(out,"DUEL INITIALIZING")?;

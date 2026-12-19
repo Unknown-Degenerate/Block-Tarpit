@@ -251,11 +251,21 @@ and collective resource validation remain release gates.
 recommends measuring and improving authoritative event delivery before
 considering rollback. No multiplayer architecture change in v0.15.1.
 
-## Next milestones
+## Milestone 8 — Port Invaders (v0.16.0 preview)
 
-- `games/port-invaders` (next): implement one original
-  terminal title per branch, prioritizing deterministic time steps,
-  accessible controls, original designs and bounded game state.
+An original 18-wave terminal formation shooter with three core encounters,
+armored and relay enemies, bounded projectiles, defensive pulses, immediate
+controls and independent scores. The six non-roguelikes support local bot
+load testing. Eight complete model campaigns, 149 Rust tests, release build
+and local PTY and benchmark regressions passed. Pending human balance and
+real Docker SSH/resource validation.
+See [Port Invaders README](../src/games/port_invaders/README.md).
+
+Block-Tarpit adds quad-triggered recursive fragment gravity, with full
+cascade scoring and a single qualifying attack per lock. Ordinary clears,
+human-duel precedence and defensive bots remain.
+
+## Next milestones
 - `games/brogue-ce` and `games/angband`: audit upstream licenses and
   isolation, integrate only after the adapter and CI pattern is proven.
 
@@ -282,5 +292,5 @@ The eventual roster rotates every UTC day in its configured list order,
 not necessarily a fixed week. With eleven merged games the cycle is eleven
 days. Schedule changes are intentionally explicit builds, not live
 downloads. Stable main should receive each independently validated game. The current
-preview is pinned to Packet Crossing; restore eight-game UTC rotation only
+preview is pinned to Port Invaders; restore nine-game UTC rotation only
 after the release gates have been verified.

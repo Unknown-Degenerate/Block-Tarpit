@@ -1,4 +1,4 @@
-# Block-Tarpit — v0.13.2 preview
+# Block-Tarpit — cascade preview
 
 An original falling-block terminal game in Fail2Play. Play on a 10 × 20
 well (16 visible rows plus four hidden rows) with the seven tetrominoes, next-piece preview, piece statistics, score,
@@ -99,14 +99,22 @@ unpaired players can form independent matches.
 | 0–1 | None |
 | 2 | One garbage row |
 | 3 | Two garbage rows |
-| 4 (1st, 2nd, 3rd quad of cycle) | Three ordinary garbage rows |
-| 4 (4th quad of cycle) | One special formation, instead of ordinary garbage |
+| 4 or more (first three in cycle) | Total lines minus one ordinary garbage rows |
+| 4 or more (fourth in cycle) | Special formation, plus one ordinary row per line beyond four |
 
-The cycle counts **four-line clears**, not individual lines. Each player's
-cycle starts at zero for a new duel. Solo play does not count; single,
-double and triple clears do not advance or reset it. After every fourth
-quad the cycle starts again. A new opponent or match connection failure
-resets the partial cycle.
+The cycle counts qualifying locks, not individual rows or separate chain
+stages. Solo clears do not count. Each duel has an independent cycle.
+
+### Quad-triggered cascade
+
+A direct clear of at least four rows activates recursive gravity for that
+lock. Surviving connected fragments of each original piece settle as
+rigid groups; unrelated blocks do not fuse. Cleared cells sever bonds.
+Garbage row segments remain connected across their solid cells. Gravity
+also includes the hidden four rows. Any additional complete rows clear
+and settle again until stable. One-to-three-row clears retain ordinary
+row-shift gravity. Every cleared row scores and counts toward the release
+challenge; the total counts as one qualifying multiplayer attack.
 
 Ordinary garbage rows have a single randomly positioned hole. Garbage rises
 from the bottom and can cause a top-out. The receiving game chooses a

@@ -1,60 +1,56 @@
-# Fail2Play — Packet Crossing
+# Fail2Play — Port Invaders
 
-**v0.15.1 preview · games/packet-crossing**
+**v0.16.0 preview · games/port-invaders**
 
-An isolated SSH arcade honeypot with an original traffic-avoidance game:
-navigate 36 increasingly difficult crossings through six chapters of road
-traffic, moving rafts, shifting currents and narrow dividers. Reach the
-destination gate and use relay checkpoints to conserve three lives. Completing the fictional
-challenge grants no real access.
+An isolated SSH arcade honeypot. Port Invaders is an original terminal
+formation shooter: clear 18 waves across three regions, dodge hostile
+fire, defeat armored guards and three network cores. Completing any
+challenge closes the session and grants no real access.
 
 ## Play and validate
 
 ```sh
 cargo test --locked
 cargo build --release --locked
-target/release/fail2play --game packet-crossing
-python3 tests/test_packet_crossing_pty.py
+target/release/fail2play --game port-invaders
+python3 tests/test_port_invaders_pty.py
 python3 tests/test_live_keypress.py
 ```
 
-Use WASD, HJKL, arrows or numeric keypad to move, Space to wait,
-and Q or Ctrl-C to exit. Every action works without Enter.
+A/D, H/L, arrows or numeric keypad move the ship; Space/F fires;
+E activates a limited defensive pulse; Q/Ctrl-C disconnects. No Enter.
+The [Port Invaders game README](src/games/port_invaders/README.md)
+describes the mechanics, scoring and release gates.
 
 ```sh
 ./start.sh
 ssh -tt -p 2222 visitor@127.0.0.1
-python3 tests/test_live_keypress.py --ssh packet-crossing
-./highscores.sh packet-crossing
+./highscores.sh port-invaders
+python3 tests/test_live_keypress.py --ssh port-invaders
 ```
 
-This development branch pins Packet Crossing in the UTC rotation.
-Keep the existing score volume and shared 10% host CPU cap.
+This preview pins Port Invaders in the UTC schedule. Preserve the
+persistent high-score volume and the ten-percent collective CPU quota.
 
-## Block-Tarpit bots and superhuman-play protection
+## Block-Tarpit update
 
-Block-Tarpit supports human duels, defensive bot opponents, five escalating
-waves and a final master opponent. Superhuman-play protection operates
-inside the game and never changes real SSH access or interrupts a human
-duel. Operators can watch bot battles; see the
-[Block-Tarpit README](src/games/block_tarpit/README.md).
-
-## Operator-only bots
+A four-or-more-row clear now triggers recursive gravity. Connected
+surviving fragments fall, additional completed rows clear, and every
+cleared row counts toward the challenge and score. Smaller clears use
+ordinary gravity. The existing human duels, defensive bots and
+superhuman-play protection remain, including escalating bot opponents
+and a master challenge. See the [Block-Tarpit README](src/games/block_tarpit/README.md).
 
 ```sh
-# Watch Block-Tarpit hunter vs seer
 FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game block-tarpit
-# Benchmark the new game or all five non-roguelikes sequentially
-target/release/fail2play --benchmark packet-crossing --bots 16 --seconds 60
+target/release/fail2play --benchmark port-invaders --bots 32 --seconds 60
 target/release/fail2play --benchmark all --bots 16 --seconds 60
 ```
 
-Reports include bot counts, process CPU, wall time and activity. No production
-scores or rooms are changed. See [benchmark details](docs/BOT-BENCHMARK.md).
-Earlier benchmark results apply to their measured versions; retest the
-expanded campaign under the deployment quota.
+Benchmarks run the six non-roguelikes sequentially with isolated rooms
+and no production score writes. See [benchmark details](docs/BOT-BENCHMARK.md).
 
-## Games and roadmap
+## Implemented games
 
 - [Block-Tarpit](src/games/block_tarpit/README.md)
 - [Rogue Access](src/games/rogue_access/README.md)
@@ -64,6 +60,7 @@ expanded campaign under the deployment quota.
 - [Packet Paddle](src/games/packet_paddle/README.md)
 - [Brute Force Bricks](src/games/brute_force_bricks/README.md)
 - [Packet Crossing](src/games/packet_crossing/README.md)
+- [Port Invaders](src/games/port_invaders/README.md)
 - [Roadmap and release gates](docs/ROADMAP.md)
 
-Next: Port Invaders, after Packet Crossing validation.
+Next: Brogue CE, after validation.

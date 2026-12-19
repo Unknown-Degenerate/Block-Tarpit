@@ -4,7 +4,7 @@ use crate::games::{self, GameId};
 use std::{collections::VecDeque,fs::{self,OpenOptions},io::{self,Write},
     path::{Path,PathBuf},sync::{Arc,Condvar,Mutex},thread,time::{Duration,Instant,SystemTime,UNIX_EPOCH}};
 
-const GAMES:[GameId;5]=[GameId::BlockTarpit,GameId::TheCounter,GameId::PacketPaddle,GameId::BruteForceBricks,GameId::PacketCrossing];
+const GAMES:[GameId;6]=[GameId::BlockTarpit,GameId::TheCounter,GameId::PacketPaddle,GameId::BruteForceBricks,GameId::PacketCrossing,GameId::PortInvaders];
 const MAX_BOTS:usize=256;
 const MAX_SECONDS:u64=3600;
 fn invalid(s:&str)->io::Error{io::Error::new(io::ErrorKind::InvalidInput,s)}
@@ -139,7 +139,7 @@ pub fn command(args:&[String])->io::Result<()>{
     if std::env::var_os("SSH_CONNECTION").is_some(){return Err(invalid("benchmark is local operator-only"));}
     let game=args.first().ok_or_else(||invalid("missing game ID or all"))?;
     let list:Vec<GameId>=if game=="all"{GAMES.to_vec()}else{
-        let g=GameId::from_id(game).filter(|g|GAMES.contains(g)).ok_or_else(||invalid("benchmark supports block-tarpit, the-counter, packet-paddle, brute-force-bricks, packet-crossing or all"))?;vec![g]
+        let g=GameId::from_id(game).filter(|g|GAMES.contains(g)).ok_or_else(||invalid("benchmark supports block-tarpit, the-counter, packet-paddle, brute-force-bricks, packet-crossing, port-invaders or all"))?;vec![g]
     };
     let mut bots=None;let mut seconds=60;let mut dir=PathBuf::from("benchmarks");
     if (args.len()-1)%2!=0{return Err(invalid("expected flag/value pairs"));}

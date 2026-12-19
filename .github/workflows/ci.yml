@@ -26,10 +26,11 @@ jobs:
       - run: python3 tests/test_packet_paddle_pty.py --complete
       - run: python3 tests/test_brute_force_bricks_pty.py --complete
       - run: python3 tests/test_packet_crossing_pty.py
+      - run: python3 tests/test_port_invaders_pty.py
   container:
     strategy:
       matrix:
-        game: [block-tarpit, rogue-access, the-counter, the-depths, packet-paddle, brute-force-bricks, packet-crossing]
+        game: [block-tarpit, rogue-access, the-counter, the-depths, packet-paddle, brute-force-bricks, packet-crossing, port-invaders]
     env:
       TARPIT_CPU_LIMIT: "0.50"
     runs-on: ubuntu-latest
@@ -70,9 +71,12 @@ jobs:
           elif [ "${{ matrix.game }}" = brute-force-bricks ]; then
             grep -F 'BRUTE FORCE BRICKS' result.txt
             docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='brute-force-bricks';" | grep -E '^[1-9][0-9]*$'
-          else
+          elif [ "${{ matrix.game }}" = packet-crossing ]; then
             grep -F 'PACKET CROSSING' result.txt
             docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='packet-crossing';" | grep -E '^[1-9][0-9]*$'
+          else
+            grep -F 'PORT INVADERS' result.txt
+            docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='port-invaders';" | grep -E '^[1-9][0-9]*$'
           fi
       - run: python3 tests/test_live_keypress.py --ssh "${{ matrix.game }}"
       - if: matrix.game == 'block-tarpit'

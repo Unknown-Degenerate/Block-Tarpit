@@ -7,6 +7,7 @@ mod nethack;
 mod packet_paddle;
 mod brute_force_bricks;
 mod packet_crossing;
+mod port_invaders;
 
 use std::io;
 
@@ -20,6 +21,7 @@ pub enum GameId {
     PacketPaddle,
     BruteForceBricks,
     PacketCrossing,
+    PortInvaders,
 }
 impl GameId {
     pub fn from_id(id: &str) -> Option<Self> {
@@ -32,6 +34,7 @@ impl GameId {
             "packet-paddle" => Some(Self::PacketPaddle),
             "brute-force-bricks" => Some(Self::BruteForceBricks),
             "packet-crossing" => Some(Self::PacketCrossing),
+            "port-invaders" => Some(Self::PortInvaders),
             _ => None,
         }
     }
@@ -46,6 +49,7 @@ impl GameId {
             Self::PacketPaddle => "packet-paddle",
             Self::BruteForceBricks => "brute-force-bricks",
             Self::PacketCrossing => "packet-crossing",
+            Self::PortInvaders => "port-invaders",
         }
     }
 }
@@ -61,6 +65,7 @@ pub fn launch(game: GameId) -> io::Result<()> {
         GameId::PacketPaddle => packet_paddle::launch(),
         GameId::BruteForceBricks => brute_force_bricks::launch(),
         GameId::PacketCrossing => packet_crossing::launch(),
+        GameId::PortInvaders => port_invaders::launch(),
     }
 }
 
@@ -71,6 +76,7 @@ pub fn benchmark_session(game:GameId,path:&std::path::Path,pilot:&mut crate::ben
         GameId::PacketPaddle=>packet_paddle::benchmark(path,pilot,out),
         GameId::BruteForceBricks=>brute_force_bricks::benchmark(pilot,out),
         GameId::PacketCrossing=>packet_crossing::benchmark(pilot,out),
+        GameId::PortInvaders=>port_invaders::benchmark(pilot,out),
         _=>Err(io::Error::new(io::ErrorKind::InvalidInput,"not a load-test game")),
     }
 }
