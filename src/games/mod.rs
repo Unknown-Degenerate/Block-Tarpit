@@ -3,6 +3,7 @@ mod block_tarpit;
 mod rogue_access;
 mod the_counter;
 mod the_depths;
+mod nethack;
 
 use std::io;
 
@@ -12,6 +13,7 @@ pub enum GameId {
     RogueAccess,
     TheCounter,
     TheDepths,
+    NetHack,
 }
 impl GameId {
     pub fn from_id(id: &str) -> Option<Self> {
@@ -20,6 +22,7 @@ impl GameId {
             "rogue-access" => Some(Self::RogueAccess),
             "the-counter" => Some(Self::TheCounter),
             "the-depths" => Some(Self::TheDepths),
+            "nethack" => Some(Self::NetHack),
             _ => None,
         }
     }
@@ -30,6 +33,7 @@ impl GameId {
             Self::RogueAccess => "rogue-access",
             Self::TheCounter => "the-counter",
             Self::TheDepths => "the-depths",
+            Self::NetHack => "nethack",
         }
     }
 }
@@ -41,5 +45,6 @@ pub fn launch(game: GameId) -> io::Result<()> {
         GameId::RogueAccess => rogue_access::launch(),
         GameId::TheCounter => the_counter::launch(),
         GameId::TheDepths => the_depths::launch(),
+        GameId::NetHack => nethack::launch(),
     }
 }

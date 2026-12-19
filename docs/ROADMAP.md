@@ -166,11 +166,28 @@ See [The Depths README](../src/games/the_depths/README.md).
 
 ## Milestone 4 — NetHack, then original arcade games
 
+v0.11.3 preview on `games/nethack`: official NetHack 3.6.7 tty engine
+built from checksum-pinned source. Dedicated external adapter uses private
+session files, Landlock ABI 3+ or Bubblewrap mount/PID isolation, a syscall
+allowlist, bounded PTY bridging, and native score/depth tracking. The
+upstream source and modified source accompany the Docker engine. The branch’s default roster is pinned to NetHack for plain SSH logins; UTC
+rotation remains available for multi-game rosters. Shared CPU/memory/PID
+settings remain unchanged. Local genuine engine, two concurrent sessions, sandbox probe and
+PTY tests passed; actual container confinement, SSH,
+measured resource ceilings, native multi-select dialogs and extended play
+remain release gates. The movement hotfix skips the initial story prompt
+and supports numeric keypad, vi and CSI/SS3 arrows simultaneously. Keypad
+5 waits; 0 preserves explicit repeat counts. Fresh sessions use native
+character naming and role/race/gender/alignment selection rather than a
+preselected Valkyrie. The login screen displays the fictional Wizard of
+Yendor challenge before character creation; it does not change real access. See [NetHack README](../src/games/nethack/README.md).
+
+
 - `games/nethack`: use the official upstream under its
   [NetHack General Public License](https://nethack.org/common/license.html),
   pin a revision, preserve notices, comply with source obligations.
   Disable shell escape/suspend and any external command support as documented
-  in the [Guidebook](https://nethack.org/v500/Guidebook.html); verify in a
+  in the [Guidebook](https://nethack.org/v367/Guidebook.html); verify in a
   session-restricted sandbox. No shared filesystem with other players or
   management service. Track depth and score separately.
 - `games/packet-paddle`, `games/brute-force-bricks`,
@@ -184,7 +201,7 @@ See [The Depths README](../src/games/the_depths/README.md).
 
 1. **Non-negotiable input gate:** test actual single-byte actions without Enter
    for every installed game, both directly and through a real SSH PTY. Reuse
-   the shared terminal::run_with_io layer; never use a line-input loop.
+   the shared terminal::run_with_io layer (external games bridge a private PTY); never use a line-input loop.
    Test success, death, quit, abrupt disconnect, Ctrl-C and input floods.
    `tests/test_live_keypress.py` is the common live regression check.
 2. Verify fixed daily dispatch, same-date stability, UTC midnight rollover,

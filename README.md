@@ -1,81 +1,94 @@
-# Fail2Play — The Depths
+# Fail2Play — NetHack
 
-**v0.10.1 preview · `games/the-depths`**
+**v0.11.3 preview · `games/nethack`**
 
-An original, persistent multiplayer terminal roguelike. Up to eight players
-share a procedurally generated dungeon: explore, find supplies and equipment,
-fight creatures, feed the roaming pet, unlock the gate and reach the exit.
-The world survives disconnects; dead characters leave loot for others.
+The genuine upstream NetHack 3.6.7 terminal dungeon crawler, integrated as the
+fifth independent game in Fail2Play. Explore procedurally generated levels,
+fight monsters, collect and identify items, and attempt the original quest
+for the Amulet of Yendor. This is not a remake of NetHack.
 
-## Play locally
+## Play locally (Linux)
+
+Install development dependencies on Debian/Ubuntu/Mint:
 
 ```sh
+sudo apt install build-essential bison flex patch libncurses-dev ncurses-base curl ca-certificates bubblewrap
+./scripts/build-nethack.sh
 cargo build --release --locked
-cargo run --release --locked -- --game the-depths
+cargo run --release --locked -- --game nethack
 ```
 
-Open multiple terminals in this repository to join the shared dungeon.
+Each fresh connection displays **Kill the Wizard of Yendor to gain access**.
+Press Space to begin (Q or Ctrl-C quits), then enter your
+character name and press Return, then press `n` to choose your role, race,
+gender and alignment, or `a` to start with random choices. Character menus
+accept single keys. Arrow keys, numeric keypad and native vi keys remain
+immediate; free-text prompts and some multiple-selection dialogs use Return.
 
 | Key | Action |
 | --- | --- |
-| WASD / HJKL | Move or attack |
-| G | Pick up items |
-| I | Inventory |
-| 1 / E | Eat a ration in inventory |
-| 2 / F | Feed the adjacent pet in inventory |
-| Esc / I | Close inventory |
-| E / F | Eat / feed directly |
-| . | Wait |
-| ? | Player and corpse list |
-| > | Complete expedition at the exit |
-| Q / Ctrl-C | Disconnect |
+| ↑ ↓ ← → / k j h l / 8 2 4 6 | Move north, south, west, east |
+| y u b n / 7 9 1 3 | Move diagonally |
+| . / 5 | Wait |
+| 0 then number then command | Repeat a command |
+| i | Inventory |
+| , | Pick up |
+| e | Eat |
+| > / < | Descend / ascend |
+| ? | Help |
+| #quit then Return, y | End the expedition and record the native score |
+| Ctrl-C | Close the session immediately |
 
-Every control responds to a single keypress. Food restores hunger and health;
-feeding transfers pet ownership to the last feeder. The shared locked gate
-opens with a key, and exit completion awards points without granting shell access.
+WASD is intentionally not remapped: NetHack uses w/a/s/d for wield, apply,
+search and drop. Press Space when a native `--More--` prompt appears.
+The keypad works with Num Lock on; both cursor escape formats are supported.
+Rebuild the NetHack engine when upgrading from v0.11.0.
 
-## State and scoring
+Defeating the Wizard is the fictional access challenge; it does not grant
+real SSH authentication or shell access. NetHack’s original quest is unchanged.
+No completion grants real shell access. Every session has a private dungeon,
+save space and native score log; the original game's multiplayer bones files
+are not shared. Native points and maximum depth are recorded separately from
+the other Fail2Play games.
 
-The shared world uses a separate SQLite database (`depths.sqlite3` locally,
-`/data/depths.sqlite3` in Docker). Movement, pickups and membership are
-transactional. Defeated enemies award 10 points, unlocking the gate awards
-5, and completing an expedition awards 25. Older games and scores are retained.
-
-```sh
-./highscores.sh the-depths
-```
-
-## SSH test deployment
-
-Follow the disposable-volume instructions in the [game README](src/games/the_depths/README.md).
-The default UTC rotation is intentionally unchanged. The SSH honeypot uses an
-isolated service and a collective CPU budget of 10% of host capacity;
-do not replace the host's legitimate SSH service.
-
-## Validation
+## Testing and deployment
 
 ```sh
 cargo test --locked
-cargo build --release --locked
-python3 tests/test_depths_schema.py
-python3 tests/test_depths_multiplayer.py
 python3 tests/test_live_keypress.py
+python3 tests/test_nethack_sandbox.py
+python3 tests/test_nethack_pty.py
 ```
 
-The v0.10.1 preview passed 81 Rust tests, including 128 seeded expedition
-simulations, and compiled local multiplayer, inventory, pet, exit and
-permadeath checks. A player confirmed the revised game works. Docker SSH,
-resource-limit measurements, richer equipment and multi-floor progression
-remain outstanding. The current preview is deliberately a single-floor game.
+This development branch pins the rotation to NetHack so a plain SSH login
+starts the current game. Rebuild the service after changing the checkout or
+rotation file:
 
-## Documentation
+```sh
+./start.sh
+docker compose exec -T fail2play /usr/local/bin/fail2play --today
+ssh -tt -p 2222 visitor@127.0.0.1
+```
 
-- [The Depths: mechanics, testing and limitations](src/games/the_depths/README.md)
-- [Project roadmap](docs/ROADMAP.md)
+List multiple validated game IDs in `rotation.conf` and rebuild to restore UTC
+daily rotation. The SSH service and shared CPU quota are unchanged.
+NetHack requires working Linux confinement; if neither Landlock ABI 3+ nor the
+unprivileged Bubblewrap sandbox can start, the session fails closed.
+See [the NetHack adapter README](src/games/nethack/README.md) for the complete
+setup, upstream license and disposable SSH validation commands.
+
+## Other branches
+
+- [The Depths](src/games/the_depths/README.md)
 - [The Counter](src/games/the_counter/README.md)
 - [Rogue Access](src/games/rogue_access/README.md)
 - [Block-Tarpit](src/games/block_tarpit/README.md)
-- [SSH keys only](docs/SSH-KEYS-ONLY.md)
-- [SSH three failures](docs/SSH-THREE-FAILURES.md)
+- [Roadmap](docs/ROADMAP.md)
 
-The Depths uses original game code and layouts. No game assets were copied.
+## License
+
+NetHack is distributed under the
+[NetHack General Public License](https://www.nethack.org/common/license.html).
+The original source, complete modified source, notices and build instructions
+accompany the separately built engine. Fail2Play uses its independent Rust
+adapter and does not link NetHack source into the Rust executable.

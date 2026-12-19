@@ -76,3 +76,29 @@ jobs:
         run: docker compose logs
       - if: always()
         run: docker compose down
+  nethack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: cargo build --release --locked
+      - run: python3 tests/test_nethack_sandbox.py
+      - name: Verify default branch rotation
+        run: test "$(target/release/fail2play --today)" = nethack
+      - run: docker compose up -d --build
+      - name: Wait for disposable SSH service
+        run: |
+          for i in $(seq 1 30); do
+            if ssh-keyscan -p 2222 127.0.0.1 >/dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: python3 tests/test_nethack_pty.py --ssh
+      - name: Check independent scoreboard
+        run: |
+          docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='nethack';" | grep -E '^[1-9][0-9]*$'
+      - if: always()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down

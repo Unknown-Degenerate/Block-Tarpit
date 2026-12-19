@@ -57,6 +57,9 @@ mod tests {
         let four=parse_schedule("block-tarpit\nrogue-access\nthe-counter\nthe-depths").unwrap();
         assert_eq!(select_daily(&four,3*DAY),Some(GameId::TheDepths));
         assert_eq!(select_daily(&four,4*DAY),Some(GameId::BlockTarpit));
+        let five=parse_schedule("block-tarpit\nrogue-access\nthe-counter\nthe-depths\nnethack").unwrap();
+        assert_eq!(select_daily(&five,4*DAY),Some(GameId::NetHack));
+        assert_eq!(select_daily(&five,5*DAY),Some(GameId::BlockTarpit));
     }
     #[test]
     fn single_game_test_schedule_is_fixed_across_days() {
