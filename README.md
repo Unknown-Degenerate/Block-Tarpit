@@ -1,8 +1,15 @@
 # The Counter
 
+**Branch release: v0.9.1 preview · `games/the-counter`**
+
+474 original puzzles, persistent shared board, up to eight players, automatic advancement and progressive ten-level difficulty bands.
+
+[Detailed gameplay, controls, scoring and validation](src/games/the_counter/README.md).
+Preserve the existing board database; real deployment stress and balance remain release gates.
+
 
 The Counter is an original, persistent, **cooperative crate-pushing puzzle
-campaign** for [Fail2Play](../../../README.md), the isolated SSH arcade
+campaign** for [Fail2Play](https://github.com/Unknown-Degenerate/Fail2Play/tree/main), the isolated SSH arcade
 honeypot. Up to eight visitors share one room, push crates onto targets, and
 advance together through **474 original levels**. Progress is stored in SQLite
 and survives everyone disconnecting, and even container recreation.
