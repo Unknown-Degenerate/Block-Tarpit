@@ -1,6 +1,6 @@
 # Fail2Play — Block-Tarpit
 
-**v0.13.6 preview · Block-Tarpit defensive opponents**
+**v0.13.7 preview · Block-Tarpit defensive opponents**
 
 An original falling-block terminal game on an isolated SSH honeypot.
 The 10-column, 20-row well displays its bottom 16 rows, retaining the four

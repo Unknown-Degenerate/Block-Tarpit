@@ -78,3 +78,35 @@ not an observed death. A duel winner need not be the best solo survivor.
 Send the CSV and the live survivor's final summary for analysis. No
 tournament or endurance runs have been executed by the maintainer in this
 revision; actual ranking and effectiveness remain to be measured.
+
+### Adaptive Survivor pacing
+The Survivor pilot uses 55 ms between actions alone and 20 ms against an opponent. The lab uses the same intervals; other keyboard styles retain BOT_LAB_KEY_MS. New CSV columns a_action_ms and b_action_ms record effective cadence (tier bots place whole pieces per action). Compare new runs separately from the old 45 ms fixed-cadence results. Production defense timing is unchanged.
+
+### Operator results, 2026-12-19 (old fixed-cadence runs)
+
+Two reports of 231 rows each use identical seeds (17, 7936, 15855) and
+45 ms keyboard cadence. The five-minute run and extended one-hour run are
+not six independent seeds; compare the longer run separately. Excluding
+self-matches, each policy has 30 duels. All 165 cross-policy duels in the
+one-hour report ended with a winner.
+
+| Policy | Wins / 30 | Median solo seconds |
+|---|---:|---:|
+| seer | 30 | >=3600 |
+| steady | 22 | 2334.95 |
+| hunter | 22 | 581.535 |
+| master-pilot | 21 | 77.085 |
+| divine-smite | 18 | 73.95 |
+| survivor | 14 | 108.99 |
+| defense-3 | 9 | 79.05 |
+| defense-5 | 9 | 33.15 |
+| defense-4 | 8 | 52.7 |
+| defense-1 | 7 | 147.05 |
+| defense-2 | 5 | 48.45 |
+
+Survivor's solo times were 108.99, 587.35 and 13.6 seconds: not a reliable
+endurance champion. Seer survived the entire hour for all three seeds and
+won all 30 duels. The live Survivor report recorded 310 rows, 806 pieces,
+72 seconds, two defensive waves entered and one survived. The new pacing
+is an experiment, not a demonstrated improvement. If endurance still fails,
+evaluate a Seer-derived survival policy while retaining Divine Smite as-is.

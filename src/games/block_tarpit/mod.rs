@@ -6,6 +6,9 @@ mod bot;
 mod bot_lab;
 #[derive(Clone,Copy)]
 enum AutoPilot { Master, Survivor }
+fn survivor_interval(duel:bool)->Duration {
+    Duration::from_millis(if duel {20} else {55})
+}
 use self::garbage::{Attack, AttackCycle, FORMATIONS, FULL_ROW};
 use self::multiplayer::{MatchClient, Rival, Snapshot};
 use self::defense::{Bot, Defense, Notice};
@@ -433,6 +436,7 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
     let mut auto_keys=std::collections::VecDeque::new();
     let mut auto_piece=u64::MAX;
     let mut next_auto=start;
+    let mut auto_duel=false;
     let mut rival:Option<Rival>=None;
     let mut outbound=Attack::default();
     let mut next_poll=start;
@@ -559,7 +563,10 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
             if dirty { wake = wake.min(next_render); }
             let wait = wake.saturating_duration_since(Instant::now());
             let key=if let Some(mode)=auto_pilot {
-                if paused {auto_keys.clear();next_auto=now+INPUT_INTERVAL;}
+                let duel=bot.is_some()||rival.is_some();
+                let interval=match mode{AutoPilot::Survivor=>survivor_interval(duel),AutoPilot::Master=>INPUT_INTERVAL};
+                if duel!=auto_duel{next_auto=now+interval;auto_duel=duel;}
+                if paused {auto_keys.clear();next_auto=now+interval;}
                 let deadline=if paused{wake}else{wake.min(next_auto)};
                 match input.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                     Ok(b'q'|b'Q'|3)=>Ok(b'q'),
@@ -568,7 +575,7 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
                         if auto_piece!=game.placed||auto_keys.is_empty(){
                             auto_piece=game.placed;auto_keys=match mode {AutoPilot::Master=>defense::plan_keys(&game,true),AutoPilot::Survivor=>defense::survivor_keys(&game)};
                         }
-                        next_auto=Instant::now()+INPUT_INTERVAL;
+                        next_auto=Instant::now()+interval;
                         Ok(auto_keys.pop_front().unwrap_or(b'x'))
                     }
                     Err(e)=>Err(e),

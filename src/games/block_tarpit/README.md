@@ -344,3 +344,5 @@ while the original master and Divine Smite remain aggressive. Run the
 11 configurations in round-robin duels and solo survival. Send its CSV
 for analysis. Private pilots never write player scores or join matchmaking.
 Endurance rankings have not been measured yet.
+
+The local Survivor pilot slows down during solo play and accelerates during defensive duels. See [the bot lab](../../../docs/BLOCK-TARPIT-BOT-LAB.md).

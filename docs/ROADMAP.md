@@ -282,3 +282,7 @@ days. Schedule changes are intentionally explicit builds, not live
 downloads. Stable main should receive each independently validated game. The current
 preview is pinned to Block-Tarpit; restore seven-game UTC rotation only
 after the release gates have been verified.
+
+### v0.13.7 — Survivor adaptive pacing
+
+- Slower solo test, faster defensive duel input. Operator tournament baseline analyzed; new results pending. No production tier changes.
