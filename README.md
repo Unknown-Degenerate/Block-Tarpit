@@ -1,28 +1,36 @@
-# Fail2Play — Brute Force Bricks
+# Fail2Play — Block-Tarpit
 
-**v0.13.1 preview · `games/brute-force-bricks`**
+**v0.13.2 preview · Block-Tarpit defensive opponents**
 
-Brute Force Bricks is an original single-player terminal arcade game with
-six repeating, increasingly armored layouts, smooth collision physics,
-steel bricks, combo scoring, multiball and four falling power-ups.
-Independent high scores are retained.
+An original falling-block terminal game on an isolated SSH honeypot.
+The 10-column, 20-row well displays its bottom 16 rows, retaining the four
+hidden rows for collision, line clears and multiplayer garbage. The terminal
+header is always **ACCESS VERIFICATION**. Completing the fictional 2,000-line
+challenge closes the session; it grants no real access.
 
-## Play locally
+## Play and test
 
 ```sh
 cargo build --release --locked
-target/release/fail2play --game brute-force-bricks
+target/release/fail2play --game block-tarpit
 ```
 
-A/H/4/← and D/L/6/→ move; Space/↑ serves; G toggles glide; S/↓
-stops; P pauses; Q/Ctrl-C exits. No Enter is required. Destroy damageable
-bricks to advance, catch W (wide), S (slow), M (multiball) and + (life).
-Steel is indestructible. See the [game README](src/games/brute_force_bricks/README.md).
+| Key | Action |
+| --- | --- |
+| A / D | Move |
+| W | Rotate |
+| S | Soft drop |
+| X | Hard drop |
+| Q / Ctrl-C | Quit |
 
-## SSH deployment
+The game supports automatic two-player duels, in-game ADH-D-DoS garbage,
+special formations every fourth quad, and double scoring during a duel.
+Sustained exceptional play can trigger five escalating local defensive
+opponents, followed by a master opponent if the player survives and
+continues exceptional play. These are gameplay mechanics, never an
+authentication decision or a real network attack.
 
-The development branch pins the daily game to Brute Force Bricks. Rebuild
-the existing service and connect:
+## Deployment
 
 ```sh
 ./start.sh
@@ -30,29 +38,33 @@ docker compose exec -T fail2play /usr/local/bin/fail2play --today
 ssh -tt -p 2222 visitor@127.0.0.1
 ```
 
-To restore UTC daily rotation, enable the desired validated IDs in
-`rotation.conf` and rebuild. Rebuilding can disconnect current sessions.
-No game completion grants real SSH access.
+This branch is pinned to Block-Tarpit for validation. Enable the validated
+game IDs in `rotation.conf` to restore daily UTC rotation. Keep the existing
+score volume. Rebuilding disconnects active sessions.
 
-## Tests and high scores
+## Validation and scores
 
 ```sh
 cargo test --locked
 cargo build --release --locked
-python3 tests/test_brute_force_bricks_pty.py --complete
 python3 tests/test_live_keypress.py
-./highscores.sh brute-force-bricks
+python3 tests/test_match_db.py
+python3 tests/test_garbage_formations.py
+./highscores.sh block-tarpit
+# After starting the isolated SSH service:
+python3 tests/test_live_keypress.py --ssh block-tarpit
+python3 tests/test_duel_ssh.py
 ```
 
-The [adapter README](src/games/brute_force_bricks/README.md) documents
-original level designs, scoring, validation and remaining release gates.
+See the [Block-Tarpit README](src/games/block_tarpit/README.md) for the
+detailed mechanics, bot wave rules, formations and remaining validation.
 
-## Other games
+## Other implemented games
 
-- [Packet Paddle](src/games/packet_paddle/README.md)
-- [NetHack](src/games/nethack/README.md)
-- [The Depths](src/games/the_depths/README.md)
-- [The Counter](src/games/the_counter/README.md)
 - [Rogue Access](src/games/rogue_access/README.md)
-- [Block-Tarpit](src/games/block_tarpit/README.md)
-- [Implementation roadmap](docs/ROADMAP.md)
+- [The Counter](src/games/the_counter/README.md)
+- [The Depths](src/games/the_depths/README.md)
+- [NetHack](src/games/nethack/README.md)
+- [Packet Paddle](src/games/packet_paddle/README.md)
+- [Brute Force Bricks](src/games/brute_force_bricks/README.md)
+- [Roadmap and release gates](docs/ROADMAP.md)

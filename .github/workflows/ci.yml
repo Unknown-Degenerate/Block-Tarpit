@@ -34,8 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # A test-only roster exercises each real SSH game independently of UTC date.
-      - if: matrix.game != 'brute-force-bricks'
-        run: printf '%s\n' "${{ matrix.game }}" > rotation.conf
+      - run: printf '%s\n' "${{ matrix.game }}" > rotation.conf
       - run: docker compose up -d --build
       - name: Verify selected game
         run: test "$(docker compose exec -T fail2play /usr/local/bin/fail2play --today)" = "${{ matrix.game }}"

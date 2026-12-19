@@ -159,6 +159,17 @@ impl MatchClient {
         Ok(exchange)
     }
 
+    /// Atomically leave only when unpaired, so a newly formed real duel
+    /// cannot be preempted by a local defensive opponent.
+    pub fn withdraw_if_solo(&mut self) -> rusqlite::Result<bool> {
+        let tx=self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let partner:Option<Option<i64>>=tx.query_row(
+            "SELECT partner FROM match_player WHERE id=?1",[self.id],|r|r.get(0)).optional()?;
+        if partner.flatten().is_some(){return Ok(false);}
+        tx.execute("DELETE FROM match_player WHERE id=?1",[self.id])?;
+        tx.commit()?;Ok(true)
+    }
+
     fn disconnect(&mut self) -> rusqlite::Result<()> {
         let tx=self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute("UPDATE match_player SET partner=NULL,pause_until_ms=0,incoming=0,incoming_patterns=0 WHERE partner=?1",[self.id])?;
@@ -212,6 +223,22 @@ mod tests {
         assert_eq!(b.poll_at(&snap(2),Some(a.id),Attack::default(),t+INTRO_MS+1).unwrap().incoming,Attack::default());
         drop(b);
         assert!(a.poll_at(&snap(10),None,Attack::default(),t+INTRO_MS+2).unwrap().rival.is_none());
+    }
+    #[test]
+    fn solo_withdrawal_is_atomic_and_never_interrupts_a_paired_human() {
+        let db=Db::new();let t=1000;
+        let mut a=MatchClient::connect_at(&db.0,&snap(0),t).unwrap();
+        let mut b=MatchClient::connect_at(&db.0,&snap(0),t).unwrap();
+        b.poll_at(&snap(0),None,Attack::default(),t).unwrap();
+        // A has not polled yet, but B already paired them.
+        assert!(!a.withdraw_if_solo().unwrap());
+        drop(b);
+        assert!(a.withdraw_if_solo().unwrap());
+        let mut c=MatchClient::connect_at(&db.0,&snap(0),t).unwrap();
+        assert!(c.poll_at(&snap(0),None,Attack::default(),t).unwrap().rival.is_none());
+        drop(a);
+        let mut returned=MatchClient::connect_at(&db.0,&snap(0),t).unwrap();
+        assert_eq!(returned.poll_at(&snap(0),None,Attack::default(),t).unwrap().rival.unwrap().id,c.id);
     }
     #[test]
     fn four_players_make_two_independent_pairs() {

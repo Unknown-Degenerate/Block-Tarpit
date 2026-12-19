@@ -95,7 +95,7 @@ pub fn select(occupied: usize, last: Option<usize>, entropy: u64) -> usize {
 }
 
 /// Per-player, per-duel quad-clear cycle. Non-quad clears do not change it.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct AttackCycle {
     quads: u8,
 }

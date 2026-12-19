@@ -210,6 +210,14 @@ Revalidate the campaign, live SSH, human balance and collective resource
 ceilings before stable integration.
 See [Brute Force Bricks README](../src/games/brute_force_bricks/README.md).
 
+## Block-Tarpit defensive opponents (v0.13.2 preview)
+
+Five escalating session-local bot waves, then a master, with sustained
+exceptional-play heuristic, centered warnings, 30 seconds of solo cooldown,
+atomic real-duel precedence and bounded legal placement search. Current
+thresholds and difficulty require live SSH and human balance testing.
+See [Block-Tarpit README](../src/games/block_tarpit/README.md).
+
 ## Next milestones
 
 - `games/packet-crossing` (next),
@@ -241,6 +249,6 @@ See [Brute Force Bricks README](../src/games/brute_force_bricks/README.md).
 The eventual roster rotates every UTC day in its configured list order,
 not necessarily a fixed week. With eleven merged games the cycle is eleven
 days. Schedule changes are intentionally explicit builds, not live
-downloads. Stable main retains the one-game cycle until the v0.7.4 preview passes its
-release gates. The preview is temporarily pinned to Block-Tarpit for
-testing; the ordinary two-title schedule alternates UTC dates.
+downloads. Stable main should receive each independently validated game. The current
+preview is pinned to Block-Tarpit; restore seven-game UTC rotation only
+after the release gates have been verified.

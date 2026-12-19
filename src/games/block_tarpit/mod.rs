@@ -1,8 +1,10 @@
+mod defense;
 mod multiplayer;
 mod garbage;
 mod bot;
 use self::garbage::{Attack, AttackCycle, FORMATIONS, FULL_ROW};
 use self::multiplayer::{MatchClient, Rival, Snapshot};
+use self::defense::{Bot, Defense, Notice};
 use std::io::{self, Write};
 use std::sync::mpsc::{self, RecvTimeoutError};
 #[cfg(test)]
@@ -63,6 +65,7 @@ struct Piece {
     cells: Vec<Cell>,
     kind: usize,
 }
+#[derive(Clone)]
 struct Game {
     board: [[u8; WIDTH]; HEIGHT],
     active: Piece,
@@ -265,17 +268,23 @@ impl Game {
     fn goal_reached(&self) -> bool { self.rows >= RELEASE_LINES }
 
     fn render(&self, out: &mut impl Write, secs: u64, interactive: bool, rival: Option<&Rival>) -> io::Result<()> {
+        self.render_with_notice(out,secs,interactive,rival,None)
+    }
+    fn render_with_notice(&self,out:&mut impl Write,secs:u64,interactive:bool,rival:Option<&Rival>,notice:Option<Notice>)->io::Result<()> {
         if interactive { write!(out, "\x1b[2J\x1b[H")?; }
         writeln!(out, "ACCESS VERIFICATION")?;
         writeln!(out, "{} lines for release | ELAPSED {:>5}s", RELEASE_LINES, secs)?;
         if let Some(duel)=rival {
-            if duel.pause_ms>0 {
+            if notice.is_some() {
+                writeln!(out,"DUEL INITIALIZING")?;
+            } else if duel.pause_ms>0 {
                 if interactive && (duel.pause_ms/500)%2==0 {
                     writeln!(out, "\x1b[7mA new challenger has arrived\x1b[0m")?;
                 } else { writeln!(out, "A new challenger has arrived")?; }
             } else {
-                writeln!(out, "DUEL ACTIVE // SCORE x2 | ADH-D-DoS")?;
-                if self.attack_received { writeln!(out, "ADH-D-DoS: incoming well interference")?; }
+                write!(out, "DUEL ACTIVE // SCORE x2 | ADH-D-DoS")?;
+                if self.attack_received { write!(out, " | ADH-D-DoS: incoming well interference")?; }
+                writeln!(out)?;
             }
             writeln!(out, "{:<well$}   {:<status$}   {:<well$}", "YOUR PIT", "STATUS / NEXT PIECE",
                 "CHALLENGER PIT", well=WIDTH*2+2, status=SIDEBAR_WIDTH+2)?;
@@ -285,6 +294,13 @@ impl Game {
         if rival.is_some() { write!(out,"   +{}+", "-".repeat(WIDTH*2))?; }
         writeln!(out)?;
         for y in 0..VISIBLE_HEIGHT {
+            if let Some(n)=notice.filter(|_| matches!(y,7|8)) {
+                let line=n.line(y-7);
+                let width=WIDTH*4+SIDEBAR_WIDTH+12;
+                if interactive && !line.is_empty(){writeln!(out,"\x1b[1;91m{:^width$}\x1b[0m",line)?;}
+                else{writeln!(out,"{:^width$}",line)?;}
+                continue;
+            }
             let board_y = VANISH_ROWS + y;
             write!(out, "|")?;
             for x in 0..WIDTH {
@@ -328,7 +344,8 @@ impl Game {
         write!(out, "+{}+   +{}+", "-".repeat(WIDTH*2), "-".repeat(SIDEBAR_WIDTH))?;
         if rival.is_some() { write!(out,"   +{}+", "-".repeat(WIDTH*2))?; }
         writeln!(out)?;
-        writeln!(out, "A/D MOVE   W ROTATE   S STEP   X DROP")?;
+        write!(out, "A/D MOVE   W ROTATE   S STEP   X DROP")?;
+        if !interactive {writeln!(out)?;}
         out.flush()
     }
 }
@@ -389,8 +406,12 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
        recorder: Option<&ScoreRecorder>, interactive: bool) -> io::Result<()> {
     let start = Instant::now();
     let mut game = Game::new(seed);
-    let mut link = std::env::var_os("TARPIT_MATCH_DB").and_then(|p|
-        MatchClient::connect(&PathBuf::from(p), &game.snapshot()).ok());
+    let match_path=std::env::var_os("TARPIT_MATCH_DB").map(PathBuf::from);
+    let mut link=match_path.as_ref().and_then(|p|MatchClient::connect(p,&game.snapshot()).ok());
+    let mut bot:Option<Bot>=None;
+    let mut defense=Defense::new();
+    let mut last_loop=start;
+    let mut last_bot_pause=false;
     let mut rival:Option<Rival>=None;
     let mut outbound=Attack::default();
     let mut next_poll=start;
@@ -404,6 +425,16 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
             let now = Instant::now();
             if game.goal_reached() { return Ok(End::GoalReached); }
             if game.dead { return Ok(End::GameOver); }
+            let elapsed=now.saturating_duration_since(start);
+            if rival.is_none() && bot.is_none() {
+                defense.advance_solo(now.saturating_duration_since(last_loop));
+            }
+            last_loop=now;
+            defense.observe(elapsed,game.placed,game.rows);
+            if bot.is_none() && link.is_none() && now>=next_poll {
+                link=match_path.as_ref().and_then(|p|MatchClient::connect(p,&game.snapshot()).ok());
+                if link.is_none(){next_poll=now+Duration::from_secs(1);}
+            }
             if let Some(client)=link.as_mut() {
                 if now >= next_poll {
                     let previous=rival.as_ref().map(|r|r.id);
@@ -434,7 +465,26 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
                     next_poll=Instant::now()+MATCH_INTERVAL;
                 }
             }
-            let paused=rival.as_ref().is_some_and(|r|r.pause_ms>0);
+            // Real duels always win. Withdrawal is atomic, including a
+            // pairing created by another client between matchmaking polls.
+            if let Some(tier)=defense.ready(elapsed,rival.is_some()||bot.is_some()) {
+                let unpaired=match link.as_mut(){
+                    Some(client)=>client.withdraw_if_solo().unwrap_or(false),
+                    None=>true,
+                };
+                if unpaired {
+                    drop(link.take());
+                    outbound=Attack::default();
+                    game.reset_attack_cycle();game.versus=false;
+                    bot=Some(Bot::new(tier,seed.wrapping_add(u64::from(tier)*7919),elapsed));
+                    next_tick=now+TICK;dirty=true;
+                }
+            }
+            let bot_paused=bot.as_ref().is_some_and(|b|b.paused(elapsed));
+            dirty|=last_bot_pause!=bot_paused;
+            last_bot_pause=bot_paused;
+            let paused=rival.as_ref().is_some_and(|r|r.pause_ms>0)||bot_paused;
+            if bot.is_some(){game.versus=!paused;}
             if now >= next_save {
                 checkpoint(recorder, &game, start);
                 next_save = Instant::now() + SAVE_INTERVAL;
@@ -447,9 +497,31 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
                 next_tick = now + TICK;
                 dirty = true;
             }
+            // A local bot exchanges the exact same garbage attacks as a
+            // human duel, but never publishes a synthetic player or score.
+            if let Some(b)=bot.as_mut(){
+                if !paused {
+                    dirty|=!outbound.is_empty();
+                    b.game.add_garbage(outbound);
+                    outbound=Attack::default();
+                    if !game.dead {
+                        if let Some(cleared)=b.step(elapsed){
+                            game.add_garbage(b.game.attacks(cleared));dirty=true;
+                        }
+                    }
+                }
+                if paused {dirty=true;next_tick=now+TICK;}
+                if !game.dead && (b.game.dead||b.expired(elapsed)){
+                    defense.survived(b.tier);
+                    bot=None;game.versus=false;game.reset_attack_cycle();
+                    outbound=Attack::default();next_poll=now;dirty=true;
+                }
+            }
             // Redraw movement promptly, independently of gravity, at a bounded rate.
             if dirty && now >= next_render {
-                game.render(out, start.elapsed().as_secs(), interactive, rival.as_ref())?;
+                let bot_view=bot.as_ref().map(|b|b.rival(elapsed));
+                game.render_with_notice(out,start.elapsed().as_secs(),interactive,
+                    rival.as_ref().or(bot_view.as_ref()),bot.as_ref().and_then(|b|b.notice(elapsed)))?;
                 game.attack_received=false;
                 dirty = false;
                 next_render = Instant::now() + RENDER_INTERVAL;
@@ -457,7 +529,10 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
             if game.goal_reached() { return Ok(End::GoalReached); }
             if game.dead { return Ok(End::GameOver); }
             let mut wake = if paused { next_save } else { next_tick.min(next_save) };
-            if link.is_some() { wake=wake.min(next_poll); }
+            if bot.is_none() && (link.is_some()||match_path.is_some()) {wake=wake.min(next_poll);}
+            if let Some(b)=bot.as_ref(){wake=wake.min(start+b.next_wake(elapsed));}
+            // Observe gameplay and cooldown even during long idle/paused intervals.
+            wake=wake.min(now+Duration::from_millis(250));
             if dirty { wake = wake.min(next_render); }
             let wait = wake.saturating_duration_since(Instant::now());
             match input.recv_timeout(wait) {
@@ -511,6 +586,32 @@ pub fn launch() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn defensive_notice_is_centered_and_header_never_exposes_game_name() {
+        let game=Game::new(7);
+        let bot=Bot::new(1,17,Duration::ZERO);
+        let rival=bot.rival(Duration::ZERO);
+        for tier in [1,6] {
+            for phase in 0..4 {
+                let notice=Notice{tier,phase};
+                let mut out=Vec::new();
+                game.render_with_notice(&mut out,0,false,Some(&rival),Some(notice)).unwrap();
+                let text=String::from_utf8(out).unwrap();
+                let lines:Vec<_>=text.lines().collect();
+                assert_eq!(lines[0],"ACCESS VERIFICATION");
+                let grid=lines.iter().position(|l|l.starts_with('+')).unwrap();
+                for n in 0..2 {
+                    let line=lines[grid+8+n];
+                    assert_eq!(line.trim(),notice.line(n));
+                    assert_eq!(line.len(),77);
+                    let left=line.len()-line.trim_start().len();
+                    let right=line.len()-line.trim_end().len();
+                    assert!(left.abs_diff(right)<=1);
+                }
+                assert!(!text.contains("Block-Tarpit"));
+            }
+        }
+    }
     #[test]
     fn row_clear_moves_remaining_cells_down() {
         let mut g = Game::new(12);
