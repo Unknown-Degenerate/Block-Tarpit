@@ -21,6 +21,15 @@ All 28 benchmarks passed without worker errors. Even the highest workload
 consumed less than 3.8% of the container's allocated CPU budget.
 Measurements exclude SSH transport and high-score writes.
 
+## Block-Tarpit development preview
+
+The [Block-Tarpit development branch](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/block-tarpit)
+adds local bot opponents, operator bot-versus-bot exhibitions and
+superhuman-play protection with escalating defensive challenges and a
+master opponent. Human duels are never interrupted by the protection.
+These features are development previews, not part of the stable v0.7.0
+dispatcher on main. See the branch README for the spectator command.
+
 ## Daily game dispatcher
 
 `rotation.conf` lists the installed game IDs in selection order. At each UTC
