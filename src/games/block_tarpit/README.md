@@ -1,4 +1,4 @@
-# Block-Tarpit — cascade preview
+# Block-Tarpit — enhanced cascade preview
 
 An original falling-block terminal game in Fail2Play. Play on a 10 × 20
 well (16 visible rows plus four hidden rows) with the seven tetrominoes, next-piece preview, piece statistics, score,
@@ -45,7 +45,8 @@ The opening screen and recurring header do not display the project or game name.
 | Key | Action |
 | --- | --- |
 | A / D | Move left / right |
-| W | Rotate |
+| W | Rotate clockwise |
+| Z | Rotate counterclockwise |
 | S | Soft drop |
 | X | Hard drop |
 | Q / Ctrl-C | End the session |
@@ -99,11 +100,13 @@ unpaired players can form independent matches.
 | 0–1 | None |
 | 2 | One garbage row |
 | 3 | Two garbage rows |
-| 4 or more (first three in cycle) | Total lines minus one ordinary garbage rows |
-| 4 or more (fourth in cycle) | Special formation, plus one ordinary row per line beyond four |
+| Exactly 4 (first three in cycle) | Three ordinary garbage rows |
+| Exactly 4 (fourth in cycle) | One original special formation |
+| 5–20 | One special formation with exactly as many rows as cleared |
 
-The cycle counts qualifying locks, not individual rows or separate chain
-stages. Solo clears do not count. Each duel has an independent cycle.
+Only exactly four total cleared rows advance the quad cycle. A larger
+cascade always sends an exact-height special and neither advances nor resets
+that counter. Solo clears do not count. Each duel has an independent cycle.
 
 ### Quad-triggered cascade
 
@@ -114,7 +117,7 @@ Garbage row segments remain connected across their solid cells. Gravity
 also includes the hidden four rows. Any additional complete rows clear
 and settle again until stable. One-to-three-row clears retain ordinary
 row-shift gravity. Every cleared row scores and counts toward the release
-challenge; the total counts as one qualifying multiplayer attack.
+challenge; the entire chain generates one attack based on its total rows.
 
 Ordinary garbage rows have a single randomly positioned hole. Garbage rises
 from the bottom and can cause a top-out. The receiving game chooses a
@@ -128,11 +131,16 @@ ordinary rows have been added.
 | 3 or more | 1–9 |
 
 The active piece is excluded from the occupied-row count. The last received
-special formation is excluded even if otherwise eligible; no identical
+special formation motif is excluded even if otherwise eligible; no identical
 special layout can be received twice in succession in one game, including
 when multiple special attacks arrive together or ordinary rows arrive in
 between. Formation 10 is one possible random selection, not a guaranteed
 attack. Eligibility is checked again before each incoming special attack.
+A cascade repeats or truncates the selected motif to its exact cleared
+height; formation 10 additionally requires at least eight cascade rows.
+A bounded transaction queues exact cascade heights separately from ordinary
+and legacy four-quad attacks. Existing match registries migrate in place;
+restart all game instances together. High-score storage is unchanged.
 
 ## Bots and superhuman-play protection
 
@@ -317,3 +325,19 @@ for a repeatable match. `BOT_KEY_MS` controls the delay between bot actions.
 Ctrl-C stops the spectator session; run `tput cnorm` if the cursor remains
 hidden. This is an operator-side exhibition, separate from live SSH matches
 and the headless CPU benchmark.
+
+
+### Exercise superhuman-play protection with a master pilot (local only)
+
+```sh
+FAIL2PLAY_MASTER_TEST=1 target/release/fail2play --game block-tarpit
+```
+
+A master pilot plays using the ordinary actions and live clock. The detector,
+rather than a forced flag, decides when defensive opponents appear.
+The test uses a private session, does not join human matchmaking, and
+never writes scores. Ctrl-C quits.
+
+```sh
+python3 tests/test_block_tarpit_master_pty.py
+```

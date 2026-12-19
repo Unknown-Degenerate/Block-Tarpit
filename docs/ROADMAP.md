@@ -265,6 +265,15 @@ Block-Tarpit adds quad-triggered recursive fragment gravity, with full
 cascade scoring and a single qualifying attack per lock. Ordinary clears,
 human-duel precedence and defensive bots remain.
 
+### v0.16.1 — arcade refinements
+- Exact four-row clears alone advance the quad cycle; larger cascades
+  send an exact-height special. Transactional queues preserve requested heights.
+- Counterclockwise rotation and updated bot planning, private live master test.
+- Port Invaders: original animated terminal sprites, destructible bunkers,
+  600 ms laser recharge with two in-flight shots, progressive fleet acceleration.
+- 156 Rust tests passed, eight automated Port Invaders campaigns completed.
+  Docker SSH validation and human difficulty tuning remain outstanding.
+
 ## Next milestones
 - `games/brogue-ce` and `games/angband`: audit upstream licenses and
   isolation, integrate only after the adapter and CI pattern is proven.

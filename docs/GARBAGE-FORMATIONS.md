@@ -6,22 +6,25 @@ preserves their gaps exactly, including unsupported cells.
 
 ## Attack rules (cascade preview)
 
-Each player has an independent counter of locks that clear four or more
-rows during an active duel.
-The first three qualifying locks send ordinary garbage; the fourth sends
-one randomly selected special formation instead of the first three rows.
-Extra cascade rows each add one ordinary garbage row. The cycle
-then repeats. Solo clears do not count, and a new opponent resets the
-partial cycle.
+Each player has an independent counter of locks that clear exactly four
+rows during an active duel. The first three such locks send ordinary
+garbage; the fourth sends one of the original special formations, then
+the counter resets. A cascade clearing more than four rows always sends
+one special of exactly the total clear height and does NOT change this
+counter. Solo clears do not count; a new opponent resets the cycle.
 
 | Clear | Garbage sent |
 | --- | --- |
 | Single | None |
 | Double | 1 ordinary row |
 | Triple | 2 ordinary rows |
-| First three qualifying locks | Total clear minus one ordinary rows |
-| Every fourth qualifying lock | 1 special formation + ordinary rows beyond four |
+| Exactly 4 — first three quad clears | 3 ordinary rows |
+| Exactly 4 — fourth quad clear | One original special formation |
+| 5–20 | One special formation of the same height as rows cleared |
 
+Exact-height formations repeat or truncate an eligible original motif.
+Formation 10 is only eligible when the receiver has one or two occupied
+settled rows and the requested cascade height is at least eight rows.
 Ordinary rows contain one randomly positioned hole. Each received special
 formation excludes the last special layout received in that game, even
 when ordinary garbage arrives in between.

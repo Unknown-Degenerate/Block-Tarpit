@@ -107,10 +107,7 @@ impl Bot {
         options.sort_by_key(|c|std::cmp::Reverse(c.value));
         let index=if master {
             // Two-piece lookahead uses only the ordinary next-piece preview.
-            options.iter().take(4).enumerate().max_by_key(|(_,c)|{
-                let future=candidates(&c.game,true).iter().map(|n|n.value).max().unwrap_or(-100_000);
-                c.value*2+future
-            }).map_or(0,|(i,_)|i)
+            master_index(&options)
         }else{
             self.rng^=self.rng<<13;self.rng^=self.rng>>7;self.rng^=self.rng<<17;
             // Lower tiers occasionally select a weaker safe placement.
@@ -123,53 +120,49 @@ impl Bot {
     }
 }
 
-struct Candidate {game:Game,cleared:u32,value:i32}
+struct Candidate {game:Game,cleared:u32,value:i32,keys:VecDeque<u8>}
 fn shape_key(p:&Piece)->(i32,i32,Vec<(i32,i32)>){
     let mut cells=p.cells.clone();cells.sort_unstable();(p.x,p.y,cells)
 }
 fn candidates(game:&Game,master:bool)->Vec<Candidate>{
     if game.dead{return vec![];}
-    // Four legal rotations, horizontal walks, hard drop. No independent
-    // board mutation or teleports. Search bounded by well width and rotations.
-    let mut options=Vec::with_capacity(WIDTH*4);
+    let mut options=Vec::with_capacity(WIDTH*5);
     let mut seen=std::collections::HashSet::new();
-    let mut rotated=game.clone();
-    for _ in 0..4{
+    // Try both rotation directions, including wall-kick paths.
+    for rotations in [&b""[..],&b"w"[..],&b"ww"[..],&b"z"[..],&b"zz"[..]] {
+        let mut rotated=game.clone();
+        for &key in rotations {if key==b'w'{rotated.rotate();}else{rotated.rotate_ccw();}}
         let mut trial=rotated.clone();
         while trial.shift(-1,0){}
         loop {
             if seen.insert(shape_key(&trial.active)){
                 let mut placed=trial.clone();let cleared=placed.drop_piece();
                 let value=evaluate(&placed,cleared,master);
-                options.push(Candidate{game:placed,cleared,value});
+                let mut keys:VecDeque<u8>=rotations.iter().copied().collect();
+                let dx=trial.active.x-rotated.active.x;
+                for _ in 0..dx.unsigned_abs(){keys.push_back(if dx<0{b'a'}else{b'd'});}
+                keys.push_back(b'x');
+                options.push(Candidate{game:placed,cleared,value,keys});
             }
             if !trial.shift(1,0){break;}
         }
-        rotated.rotate();
     }
     options
 }
-/// A bounded, legal sequence of rotations/horizontal moves and hard drop.
-pub(super) fn plan_keys(game:&Game)->VecDeque<u8>{
-    let mut best:Option<(i32,VecDeque<u8>)>=None;
-    let mut rotated=game.clone();
-    for r in 0..4{
-        let mut trial=rotated.clone();
-        while trial.shift(-1,0){}
-        loop{
-            let mut placed=trial.clone();let rows=placed.drop_piece();
-            let score=evaluate(&placed,rows,false);
-            if best.as_ref().is_none_or(|b|score>b.0){
-                let mut keys=VecDeque::from(vec![b'w';r]);
-                let dx=trial.active.x-rotated.active.x;
-                for _ in 0..dx.unsigned_abs(){keys.push_back(if dx<0{b'a'}else{b'd'});}
-                keys.push_back(b'x');best=Some((score,keys));
-            }
-            if !trial.shift(1,0){break;}
-        }
-        rotated.rotate();
-    }
-    best.map_or_else(||VecDeque::from([b'x']),|b|b.1)
+fn master_index(options:&[Candidate])->usize{
+    options.iter().take(4).enumerate().max_by_key(|(_,c)|{
+        let future=candidates(&c.game,true).iter().map(|n|n.value).max().unwrap_or(-100_000);
+        (c.value*2+future,std::cmp::Reverse(c.keys.len()))
+    }).map_or(0,|(i,_)|i)
+}
+/// Actual legal input plans, shared by the ordinary benchmark and the
+/// operator's master-bot detector exercise.
+pub(super) fn plan_keys(game:&Game,master:bool)->VecDeque<u8>{
+    let mut options=candidates(game,master);
+    options.sort_by_key(|c|(std::cmp::Reverse(c.value),c.keys.len()));
+    if options.is_empty(){return VecDeque::from([b'x']);}
+    let i=if master{master_index(&options)}else{0};
+    options.swap_remove(i).keys
 }
 fn evaluate(g:&Game,cleared:u32,master:bool)->i32{
     if g.dead{return -100_000;}
@@ -185,7 +178,7 @@ fn evaluate(g:&Game,cleared:u32,master:bool)->i32{
     let rough:i32=heights.windows(2).map(|p|(p[0]-p[1]).abs()).sum();
     if master {
         // Immediate pressure and avoiding top-outs. No quad setup/bonus.
-        let pressure=[0,0,1,2,3][cleared.min(4) as usize];
+        let pressure=if cleared>4 {cleared as i32}else{[0,0,1,2,3][cleared as usize]};
         40*cleared as i32+75*pressure-100*holes-3*covered-6*sum-4*rough-12*high
     }else{
         // Prefer an open edge well and quad clears rather than singles.
@@ -194,7 +187,7 @@ fn evaluate(g:&Game,cleared:u32,master:bool)->i32{
         let adjacent=if well==0{1}else{WIDTH-2};
         let depth=(heights[adjacent]-heights[well]).clamp(0,4);
         let surface:i32=heights.windows(2).enumerate().filter(|(i,_)| !(*i==0&&well==0||*i==WIDTH-2&&well==WIDTH-1)).map(|(_,p)|(p[0]-p[1]).abs()).sum();
-        let reward=[0,45,100,155,330][cleared.min(4) as usize];
+        let reward=[0,45,100,155,330][cleared.min(4) as usize]+100*cleared.saturating_sub(4) as i32;
         reward+8*depth-120*holes-3*covered-4*sum-5*surface-10*high-8*(high-9).max(0).pow(2)
     }
 }
@@ -242,7 +235,7 @@ mod tests{
         for tier in 1..=6{
             let mut b=Bot::new(tier,17,Duration::ZERO);let mut quads=0;
             for _ in 0..100{if b.game.dead{break;}
-                assert!(b.game.fits(&b.game.active));assert!(candidates(&b.game,tier==6).len()<=WIDTH*4);
+                assert!(b.game.fits(&b.game.active));assert!(candidates(&b.game,tier==6).len()<=WIDTH*5);
                 if b.place()==4 {quads+=1;}
             }
             println!("tier {tier}: {} pieces, {} rows, {quads} quads",b.game.placed,b.game.rows);

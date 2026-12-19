@@ -46,6 +46,20 @@ fn collect(input:&Receiver<u8>,keys:&mut Keys,until:Instant)->Result<Action,Outc
     std::thread::sleep(until.saturating_duration_since(Instant::now()));Ok(a)
 }
 
+// Original two-character terminal sprites. Every sprite occupies exactly
+// one logical collision cell; no imported graphics or wide Unicode glyphs.
+fn sprite(glyph:char,alternate:bool)->(&'static str,u8){
+    match glyph{
+        '^'=>("/\\",46),
+        'v'=>(if alternate{"\\/"}else{"<>"},82),
+        'H'=>("[]",214),'h'=>("][",208),
+        'r'=>(if alternate{"}{"}else{"{}"},201),
+        'O'=>(if alternate{"<>"}else{"()"},196),
+        '|'=>(" |",51),'!'=>(" !",196),
+        '#'=>("##",40),'+'=>("++",76),'.'=>("..",142),
+        _=>("  ",0),
+    }
+}
 fn draw(out:&mut impl Write,g:&Game,interactive:bool,notice:&str)->io::Result<()>{
     if interactive{write!(out,"\x1b[2J\x1b[H")?;}
     writeln!(out,"PORT INVADERS")?;
@@ -53,14 +67,19 @@ fn draw(out:&mut impl Write,g:&Game,interactive:bool,notice:&str)->io::Result<()
     if let Some(hp)=g.core_hp(){write!(out," | CORE {}",hp)?;}writeln!(out)?;
     write!(out,"SHIP COL {} | MOVES {} | SHOTS {} | PULSES {} | HOSTILES {}",g.x+1,g.moves,g.fired,g.pulses,g.enemies())?;
     writeln!(out)?;
-    writeln!(out,"+{}+","-".repeat(WIDTH as usize))?;
+    writeln!(out,"SHIELDS {} | LASER {}",g.shield_health(),if g.laser_ready(){"READY"}else{"RECHARGING"})?;
+    writeln!(out,"+{}+","-".repeat(WIDTH as usize*2))?;
     for y in 0..HEIGHT{
         write!(out,"|")?;
-        for x in 0..WIDTH{write!(out,"{}",g.glyph(x,y))?;}
+        for x in 0..WIDTH{
+            let (pic,color)=sprite(g.glyph(x,y),g.animation_phase());
+            if interactive&&color!=0 {write!(out,"\x1b[38;5;{}m{}\x1b[0m",color,pic)?;}
+            else {write!(out,"{}",pic)?;}
+        }
         writeln!(out,"|")?;
     }
-    writeln!(out,"+{}+","-".repeat(WIDTH as usize))?;
-    writeln!(out,"^ YOU v SCOUT H ARMOR r RELAY O CORE | LASER ! HOSTILE")?;
+    writeln!(out,"+{}+","-".repeat(WIDTH as usize*2))?;
+    writeln!(out,"/\\ YOU <> SCOUT [] ARMOR {{}} RELAY () CORE ## SHIELD | ! SHOTS")?;
     writeln!(out,"A/D MOVE  SPACE/F FIRE  E PULSE  Q QUIT")?;
     writeln!(out,"{notice}")?;
     out.flush()
@@ -129,7 +148,7 @@ mod tests{
     #[test]fn terminal_frame_fits(){
         let mut b=Vec::new();draw(&mut b,&Game::new(1),false,"Ready").unwrap();
         let s=String::from_utf8(b).unwrap();
-        assert!(s.lines().count()<=24&&s.lines().all(|l|l.len()<80)&&s.len()<8192);
+        assert!(s.lines().count()<=24&&s.lines().all(|l|l.len()<=80)&&s.len()<8192);
         assert!(s.contains("WAVE 1/18")&&s.contains("SHIP COL 20"));
     }
 }

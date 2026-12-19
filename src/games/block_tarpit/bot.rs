@@ -172,7 +172,7 @@ impl Weights {
         if max_h >= 13 {
             return 0.76 * cleared as f64;
         }
-        self.lines[(cleared as usize).min(4)]
+        self.lines[(cleared as usize).min(4)] + 2.0*cleared.saturating_sub(4) as f64
     }
 }
 
@@ -262,6 +262,10 @@ impl Bot {
             return (b'x', g.drop_piece());
         };
         if self.rotated < p.rot {
+            if p.rot==3 {
+                g.rotate_ccw();self.rotated=3;
+                return (b'z',0);
+            }
             g.rotate();
             self.rotated += 1;
             return (b'w', 0);
@@ -285,7 +289,7 @@ struct Clock {
 fn pump(g: &mut Game, bot: &mut Bot, clock: &mut Clock, key_ms: u64, quads: &mut u64) -> Attack {
     let mut out = Attack::default();
     let (_, cleared) = bot.act(g);
-    if cleared >= 4 {
+    if cleared == 4 {
         *quads += 1;
     }
     out.accumulate(g.attacks(cleared));
@@ -293,7 +297,7 @@ fn pump(g: &mut Game, bot: &mut Bot, clock: &mut Clock, key_ms: u64, quads: &mut
     let tick = TICK.as_millis() as u64;
     while clock.t >= clock.next && !g.dead {
         let c = g.step();
-        if c >= 4 {
+        if c == 4 {
             *quads += 1;
         }
         out.accumulate(g.attacks(c));
@@ -427,7 +431,7 @@ mod tests {
         let mut quads = 0;
         while !g.dead && g.placed < max_pieces && !g.goal_reached() {
             let (_, c) = bot.act(&mut g);
-            if c >= 4 {
+            if c == 4 {
                 quads += 1;
             }
         }
