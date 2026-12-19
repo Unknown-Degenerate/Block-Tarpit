@@ -1,5 +1,12 @@
 # Fail2Play — The Depths
 
+**Branch release: v0.10.1 preview · `games/the-depths`**
+
+Persistent shared dungeon for up to eight players, inventory and ration use, pet feeding, combat, loot and locked exit.
+
+[Detailed gameplay, controls, scoring and validation](src/games/the_depths/README.md).
+Human balance and full-service resource validation remain pending.
+
 **v0.10.1 preview · `games/the-depths`**
 
 An original, persistent multiplayer terminal roguelike. Up to eight players
