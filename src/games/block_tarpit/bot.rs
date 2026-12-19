@@ -106,7 +106,7 @@ fn orientations(base: &Cells) -> Vec<(usize, Cells)> {
     out
 }
 
-fn drop_onto(board: &Board, cells: &Cells, x: i32, start_y: i32) -> Option<(Board, u32)> {
+fn drop_onto(board: &Board, bonds: &Board, cells: &Cells, x: i32, start_y: i32) -> Option<(Board, Board, u32)> {
     let fits = |y: i32| {
         cells.iter().all(|&(dx, dy)| {
             let (cx, cy) = (x + dx, y + dy);
@@ -126,21 +126,10 @@ fn drop_onto(board: &Board, cells: &Cells, x: i32, start_y: i32) -> Option<(Boar
         return None;
     }
     let mut b = *board;
-    for &(dx, dy) in cells {
-        b[(y + dy) as usize][(x + dx) as usize] = 1;
-    }
-    let mut out = [[0u8; WIDTH]; HEIGHT];
-    let mut dst = HEIGHT;
-    let mut cleared = 0;
-    for row in b.iter().rev() {
-        if row.iter().all(|&v| v != 0) {
-            cleared += 1;
-        } else {
-            dst -= 1;
-            out[dst] = *row;
-        }
-    }
-    Some((out, cleared))
+    let mut links = *bonds;
+    super::cascade::place(&mut b,&mut links,cells,x,y,1);
+    let (cleared,_) = super::cascade::clear(&mut b,&mut links);
+    Some((b, links, cleared))
 }
 
 fn features(b: &Board) -> Feat {
@@ -189,6 +178,7 @@ impl Weights {
 
 struct Node {
     board: Board,
+    bonds: Board,
     first: Option<Place>,
     acc: f64,
     score: f64,
@@ -212,7 +202,7 @@ fn upcoming(g: &Game, s: &Style) -> Vec<usize> {
 
 fn plan(g: &Game, s: &Style) -> Option<Place> {
     let pieces = upcoming(g, s);
-    let mut frontier = vec![Node { board: g.board, first: None, acc: 0.0, score: 0.0 }];
+    let mut frontier = vec![Node { board: g.board, bonds: g.bonds, first: None, acc: 0.0, score: 0.0 }];
     for (ply, &kind) in pieces.iter().enumerate() {
         let base: Cells = if ply == 0 { g.active.cells.clone() } else { SHAPES[kind].to_vec() };
         let mut next: Vec<Node> = Vec::new();
@@ -222,11 +212,11 @@ fn plan(g: &Game, s: &Style) -> Option<Place> {
                 let bottom = cells.iter().map(|c| c.1).max().unwrap_or(0);
                 let y0 = if ply == 0 { g.active.y } else { VANISH_ROWS as i32 - bottom };
                 for x in 0..=(WIDTH as i32 - w) {
-                    if let Some((b, cleared)) = drop_onto(&node.board, &cells, x, y0) {
+                    if let Some((b, links, cleared)) = drop_onto(&node.board, &node.bonds, &cells, x, y0) {
                         let f = features(&b);
                         let acc = node.acc + s.w.reward(cleared, f.max_h);
                         let score = acc + s.w.position(&f);
-                        next.push(Node { board: b, first: node.first.or(Some(Place { rot, x })), acc, score });
+                        next.push(Node { board: b, bonds: links, first: node.first.or(Some(Place { rot, x })), acc, score });
                     }
                 }
             }
@@ -295,7 +285,7 @@ struct Clock {
 fn pump(g: &mut Game, bot: &mut Bot, clock: &mut Clock, key_ms: u64, quads: &mut u64) -> Attack {
     let mut out = Attack::default();
     let (_, cleared) = bot.act(g);
-    if cleared == 4 {
+    if cleared >= 4 {
         *quads += 1;
     }
     out.accumulate(g.attacks(cleared));
@@ -303,7 +293,7 @@ fn pump(g: &mut Game, bot: &mut Bot, clock: &mut Clock, key_ms: u64, quads: &mut
     let tick = TICK.as_millis() as u64;
     while clock.t >= clock.next && !g.dead {
         let c = g.step();
-        if c == 4 {
+        if c >= 4 {
             *quads += 1;
         }
         out.accumulate(g.attacks(c));
@@ -437,7 +427,7 @@ mod tests {
         let mut quads = 0;
         while !g.dead && g.placed < max_pieces && !g.goal_reached() {
             let (_, c) = bot.act(&mut g);
-            if c == 4 {
+            if c >= 4 {
                 quads += 1;
             }
         }

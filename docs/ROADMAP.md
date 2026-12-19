@@ -218,6 +218,13 @@ atomic real-duel precedence and bounded legal placement search. Current
 thresholds and difficulty require live SSH and human balance testing.
 See [Block-Tarpit README](../src/games/block_tarpit/README.md).
 
+## Block-Tarpit v0.13.3 — cascade preview
+
+Direct clears of four or more rows trigger recursive fragment gravity.
+Additional rows score normally, and the chain sends one qualifying attack
+without changing the ten special formation rules. Human and bot duels
+share the same simulation. Live SSH cascade balance remains pending.
+
 ## Next milestones
 
 - `games/packet-crossing` (next),

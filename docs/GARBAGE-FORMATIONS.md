@@ -4,11 +4,13 @@ Ten columns; `#` is a garbage block, `.` is empty. Rows are shown in
 final top-to-bottom order. These are the supplied ten-bit masks; the game
 preserves their gaps exactly, including unsupported cells.
 
-## Attack rules (v0.7.4)
+## Attack rules (cascade preview)
 
-Each player has an independent quad-clear counter during an active duel.
-The first three four-line clears in each cycle send ordinary garbage; the
-fourth sends one randomly selected special formation instead. The cycle
+Each player has an independent counter of locks that clear four or more
+rows during an active duel.
+The first three qualifying locks send ordinary garbage; the fourth sends
+one randomly selected special formation instead of the first three rows.
+Extra cascade rows each add one ordinary garbage row. The cycle
 then repeats. Solo clears do not count, and a new opponent resets the
 partial cycle.
 
@@ -17,8 +19,8 @@ partial cycle.
 | Single | None |
 | Double | 1 ordinary row |
 | Triple | 2 ordinary rows |
-| First three quads | 3 ordinary rows per quad |
-| Every fourth quad | 1 special formation |
+| First three qualifying locks | Total clear minus one ordinary rows |
+| Every fourth qualifying lock | 1 special formation + ordinary rows beyond four |
 
 Ordinary rows contain one randomly positioned hole. Each received special
 formation excludes the last special layout received in that game, even

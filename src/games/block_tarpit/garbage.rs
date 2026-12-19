@@ -94,7 +94,7 @@ pub fn select(occupied: usize, last: Option<usize>, entropy: u64) -> usize {
     index
 }
 
-/// Per-player, per-duel quad-clear cycle. Non-quad clears do not change it.
+/// Per-player, per-duel quad-or-more cycle. Smaller clears do not change it.
 #[derive(Debug, Default, Clone)]
 pub struct AttackCycle {
     quads: u8,
@@ -106,13 +106,13 @@ impl AttackCycle {
     pub fn attack(&mut self, cleared: u32) -> Attack {
         match cleared {
             2 | 3 => Attack { lines:cleared-1, patterns:0 },
-            4 => {
+            4..=20 => {
                 self.quads += 1;
                 if self.quads == 4 {
                     self.reset();
-                    Attack { lines:0, patterns:1 }
+                    Attack { lines:cleared-4, patterns:1 }
                 } else {
-                    Attack { lines:3, patterns:0 }
+                    Attack { lines:cleared-1, patterns:0 }
                 }
             }
             _ => Attack::default(),
@@ -186,6 +186,15 @@ mod tests {
         for _ in 0..3 { a.attack(4); }
         a.reset();
         assert_eq!(a.attack(4), Attack { lines:3, patterns:0 });
+    }
+    #[test]
+    fn cascade_counts_once_per_lock_with_extra_garbage() {
+        let mut c=AttackCycle::default();
+        assert_eq!(c.attack(6),Attack{lines:5,patterns:0});
+        assert_eq!(c.attack(4),Attack{lines:3,patterns:0});
+        assert_eq!(c.attack(8),Attack{lines:7,patterns:0});
+        assert_eq!(c.attack(7),Attack{lines:3,patterns:1});
+        assert_eq!(c.attack(4),Attack{lines:3,patterns:0});
     }
     #[test]
     fn independent_attack_queue_caps() {

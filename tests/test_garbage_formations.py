@@ -48,7 +48,7 @@ class FormationsTest(unittest.TestCase):
         self.assertIn("(1..=2).contains(&occupied)", GARBAGE)
         self.assertIn("last.filter(|&index| index < eligible)", GARBAGE)
         self.assertIn("if self.quads == 4", GARBAGE)
-        self.assertIn("Attack { lines:3, patterns:0 }", GARBAGE)
+        self.assertIn("Attack { lines:cleared-1, patterns:0 }", GARBAGE)
         self.assertIn("if !self.versus { return Attack::default(); }", GAME)
         self.assertIn("self.attack_cycle.attack(cleared)", GAME)
         self.assertIn("let occupied=self.occupied_rows();", GAME)

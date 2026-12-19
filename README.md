@@ -1,6 +1,6 @@
 # Fail2Play — Block-Tarpit
 
-**v0.13.2 preview · Block-Tarpit defensive opponents**
+**v0.13.3 preview · Block-Tarpit defensive opponents**
 
 An original falling-block terminal game on an isolated SSH honeypot.
 The 10-column, 20-row well displays its bottom 16 rows, retaining the four
@@ -29,6 +29,13 @@ Superhuman-play protection can summon progressively stronger local bot
 opponents, culminating in a master challenge. Human duels are not
 interrupted. These are gameplay mechanics, never an authentication
 decision or a real network attack.
+
+## Quad-triggered cascades
+
+Clearing at least four rows activates recursive gravity. Supported
+fragments retain their original piece connections; unsupported fragments
+fall and can clear additional rows. All chain rows count toward score and
+the release challenge. One-to-three-line clears behave as before.
 
 ## Watch bot battles
 
