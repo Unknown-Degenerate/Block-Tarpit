@@ -186,3 +186,12 @@ calculation mock passed. Docker deployment tests were not run here.
 The pack has solution certificates, not an optimal difficulty rating or
 human playtesting. Deployment-level SSH isolation and cgroup enforcement
 must still be validated on a Docker-enabled host.
+
+## Operator CPU load test
+
+```sh
+target/release/fail2play --benchmark the-counter --bots 8 --seconds 60
+```
+
+See [local bot benchmarking](../../../docs/BOT-BENCHMARK.md) for private test rooms,
+per-game CPU reports and Docker resource limits.

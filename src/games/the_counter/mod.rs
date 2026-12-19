@@ -103,6 +103,10 @@ fn save(recorder: Option<&Recorder>, score: usize, level:usize, start: Instant, 
 }
 fn run(out: &mut impl Write, input: Receiver<u8>, store: &mut Store,
        recorder: Option<&Recorder>, interactive: bool) -> io::Result<()> {
+    run_controlled(out,input,store,recorder,interactive,None)
+}
+fn run_controlled(out:&mut impl Write,input:Receiver<u8>,store:&mut Store,
+    recorder:Option<&Recorder>,interactive:bool,mut pilot:Option<&mut crate::benchmark::Pilot>)->io::Result<()> {
     let start=Instant::now();
     let (id,mut room)=match store.join(now()).map_err(storage_error)? {
         Join::Joined(id,room)=>(id,room),
@@ -124,6 +128,7 @@ fn run(out: &mut impl Write, input: Receiver<u8>, store: &mut Store,
     let result:io::Result<Outcome>=(||{
         draw(out,&room,id,moves,score.total(),status,now(),interactive)?;
         loop {
+            if pilot.as_ref().is_some_and(|p|p.expired()){return Ok(Outcome::Quit);}
             if Instant::now()>=next_save {
                 save(recorder,score.total(),room.step,start,Outcome::Playing);
                 next_save=Instant::now()+SAVE_INTERVAL;
@@ -144,7 +149,11 @@ fn run(out: &mut impl Write, input: Receiver<u8>, store: &mut Store,
                 next_poll=Instant::now()+POLL;
             }
             let wake=next_poll.min(next_save);
-            match input.recv_timeout(wake.saturating_duration_since(Instant::now())) {
+            let key=if let Some(p)=pilot.as_deref_mut(){
+                if p.wait_action(wake,Duration::from_millis(150)){Ok(bot_key(&room,id,p))}
+                else{Err(RecvTimeoutError::Timeout)}
+            }else{input.recv_timeout(wake.saturating_duration_since(Instant::now()))};
+            match key {
                 Ok(b'q'|b'Q'|3)=>return Ok(Outcome::Quit),
                 Ok(key)=>{
                     if let Some(action)=key_action(key) {
@@ -186,6 +195,28 @@ fn run(out: &mut impl Write, input: Receiver<u8>, store: &mut Store,
     out.flush()
 }
 
+// Choose legal pushes that improve target distance; otherwise explore.
+fn bot_key(room:&Room,id:i64,p:&mut crate::benchmark::Pilot)->u8{
+    let dirs=[(b'w',Direction::Up),(b's',Direction::Down),(b'a',Direction::Left),(b'd',Direction::Right)];
+    let level=room.template();
+    let distance=|pos:usize| (0..level.width*level.height).filter(|&q|level.target(q)&&!room.crates.contains(&q))
+        .map(|q|(pos%level.width).abs_diff(q%level.width)+(pos/level.width).abs_diff(q/level.width)).min().unwrap_or(0);
+    let mut best=None;let mut key=b' ';
+    for (k,dir) in dirs{
+        let Some(m)=room.movement(id,dir)else{continue;};
+        let mut score=(p.random()%9) as i32;
+        if let Some((from,to))=m.crate_move{
+            score+=if level.target(to){50}else if level.target(from){-60}else{12*(distance(from) as i32-distance(to) as i32)-5};
+        }
+        if best.is_none_or(|old|score>old){best=Some(score);key=k;}
+    }
+    key
+}
+pub fn benchmark(path:&std::path::Path,pilot:&mut crate::benchmark::Pilot,out:&mut crate::benchmark::Output)->io::Result<()> {
+    let (_tx,rx)=std::sync::mpsc::channel();
+    let mut store=Store::open(path).map_err(storage_error)?;
+    run_controlled(out,rx,&mut store,None,true,Some(pilot))
+}
 pub fn launch() -> io::Result<()> {
     // The SSH wrapper supplies a fixed path inside the persistent /data volume.
     // The local override is only for operators and isolated tests.

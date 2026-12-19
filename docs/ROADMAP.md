@@ -218,6 +218,15 @@ atomic real-duel precedence and bounded legal placement search. Current
 thresholds and difficulty require live SSH and human balance testing.
 See [Block-Tarpit README](../src/games/block_tarpit/README.md).
 
+## v0.14.0 — local load-test tooling and Brute Force Bricks expansion
+
+Four non-roguelike adapters support isolated operator-only bot benchmarks,
+sequential per-game CPU reports and configurable bot counts.
+Brute Force Bricks has 24 original layouts and a charge/laser Sentinel boss.
+Validate the benchmark under the actual Docker quota and complete a real
+human campaign/boss before stable integration.
+See [bot benchmark guide](BOT-BENCHMARK.md).
+
 ## Next milestones
 
 - `games/packet-crossing` (next),

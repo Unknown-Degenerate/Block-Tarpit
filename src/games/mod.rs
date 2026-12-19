@@ -58,3 +58,13 @@ pub fn launch(game: GameId) -> io::Result<()> {
         GameId::BruteForceBricks => brute_force_bricks::launch(),
     }
 }
+
+pub fn benchmark_session(game:GameId,path:&std::path::Path,pilot:&mut crate::benchmark::Pilot,out:&mut crate::benchmark::Output)->io::Result<()> {
+    match game{
+        GameId::BlockTarpit=>block_tarpit::benchmark(path,pilot,out),
+        GameId::TheCounter=>the_counter::benchmark(path,pilot,out),
+        GameId::PacketPaddle=>packet_paddle::benchmark(path,pilot,out),
+        GameId::BruteForceBricks=>brute_force_bricks::benchmark(pilot,out),
+        _=>Err(io::Error::new(io::ErrorKind::InvalidInput,"not a load-test game")),
+    }
+}

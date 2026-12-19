@@ -123,3 +123,12 @@ arbitrary command interface; the game runs inside the same bounded
 session environment. Timing can slow under CPU or SQLite contention.
 Room state is ephemeral, and unfinished games cannot be resumed after
 disconnect or container restart. No rematch or spectator mode yet.
+
+## Operator CPU load test
+
+```sh
+target/release/fail2play --benchmark packet-paddle --bots 8 --seconds 60
+```
+
+See [local bot benchmarking](../../../docs/BOT-BENCHMARK.md) for private test rooms,
+per-game CPU reports and Docker resource limits.

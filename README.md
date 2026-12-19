@@ -1,6 +1,6 @@
 # Fail2Play — Block-Tarpit
 
-**v0.13.2 preview · Block-Tarpit defensive opponents**
+**v0.14.0 preview · Block-Tarpit defensive opponents**
 
 An original falling-block terminal game on an isolated SSH honeypot.
 The 10-column, 20-row well displays its bottom 16 rows, retaining the four
@@ -58,6 +58,22 @@ python3 tests/test_duel_ssh.py
 
 See the [Block-Tarpit README](src/games/block_tarpit/README.md) for the
 detailed mechanics, bot wave rules, formations and remaining validation.
+
+## Local CPU bot benchmarks
+
+```sh
+cargo build --release --locked
+target/release/fail2play --benchmark all --bots 8 --seconds 60
+```
+
+All four non-roguelikes are tested sequentially (or name one game instead
+of `all`). The report records measured CPU time, requested/active bots and
+game workload. The test uses temporary rooms and never changes high scores.
+See [local bot benchmarking](docs/BOT-BENCHMARK.md) for server commands,
+resource limits and report interpretation.
+
+Brute Force Bricks now has 24 original stages, a moving shielded Sentinel
+boss, and two charge/laser powers. See its [game README](src/games/brute_force_bricks/README.md).
 
 ## Other implemented games
 

@@ -404,9 +404,14 @@ fn checkpoint(recorder: Option<&ScoreRecorder>, game: &Game, start: Instant) {
 
 fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
        recorder: Option<&ScoreRecorder>, interactive: bool) -> io::Result<()> {
-    let start = Instant::now();
-    let mut game = Game::new(seed);
-    let match_path=std::env::var_os("TARPIT_MATCH_DB").map(PathBuf::from);
+    run_controlled(out,input,seed,recorder,interactive,
+        std::env::var_os("TARPIT_MATCH_DB").map(PathBuf::from),None)
+}
+fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,seed:u64,
+    recorder:Option<&ScoreRecorder>,interactive:bool,match_path:Option<PathBuf>,
+    mut pilot:Option<&mut crate::benchmark::Pilot>)->io::Result<()> {
+    let start=Instant::now();
+    let mut game=Game::new(seed);
     let mut link=match_path.as_ref().and_then(|p|MatchClient::connect(p,&game.snapshot()).ok());
     let mut bot:Option<Bot>=None;
     let mut defense=Defense::new();
@@ -423,6 +428,7 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
         game.render(out, 0, interactive, None)?;
         loop {
             let now = Instant::now();
+            if pilot.as_ref().is_some_and(|p|p.expired()){return Ok(End::Quit);}
             if game.goal_reached() { return Ok(End::GoalReached); }
             if game.dead { return Ok(End::GameOver); }
             let elapsed=now.saturating_duration_since(start);
@@ -535,7 +541,16 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
             wake=wake.min(now+Duration::from_millis(250));
             if dirty { wake = wake.min(next_render); }
             let wait = wake.saturating_duration_since(Instant::now());
-            match input.recv_timeout(wait) {
+            let key=if let Some(p)=pilot.as_deref_mut(){
+                if paused {p.keys.clear();p.wait_until(wake);Err(RecvTimeoutError::Timeout)}
+                else if p.wait_action(wake,Duration::from_millis(65)){
+                    if p.piece!=game.placed||p.keys.is_empty()||game.attack_received{
+                        p.piece=game.placed;p.keys=defense::plan_keys(&game);
+                    }
+                    Ok(p.keys.pop_front().unwrap_or(b'x'))
+                }else{Err(RecvTimeoutError::Timeout)}
+            }else{input.recv_timeout(wait)};
+            match key {
                 Ok(b'q' | b'Q' | 3) => return Ok(End::Quit),
                 Ok(_) if paused => {}
                 Ok(b'a' | b'A') => { game.shift(-1,0); dirty = true; }
@@ -568,6 +583,10 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
     writeln!(out, "\n{}\n{}\nHigh score: {} | Rows cleared: {} | Pieces placed: {} | Elapsed: {}s",
         end.as_str(),status,game.score(),game.rows,game.placed,start.elapsed().as_secs())?;
     out.flush()
+}
+pub fn benchmark(path:&std::path::Path,pilot:&mut crate::benchmark::Pilot,out:&mut crate::benchmark::Output)->io::Result<()> {
+    let (_tx,rx)=mpsc::channel();
+    run_controlled(out,rx,pilot.rng,None,true,Some(path.to_path_buf()),Some(pilot))
 }
 pub fn launch() -> io::Result<()> {
     // Developer tool: FAIL2PLAY_BOT_DUEL="seer hunter" watches two bots play.

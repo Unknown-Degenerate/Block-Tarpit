@@ -149,6 +149,28 @@ fn candidates(game:&Game,master:bool)->Vec<Candidate>{
     }
     options
 }
+/// A bounded, legal sequence of rotations/horizontal moves and hard drop.
+pub(super) fn plan_keys(game:&Game)->VecDeque<u8>{
+    let mut best:Option<(i32,VecDeque<u8>)>=None;
+    let mut rotated=game.clone();
+    for r in 0..4{
+        let mut trial=rotated.clone();
+        while trial.shift(-1,0){}
+        loop{
+            let mut placed=trial.clone();let rows=placed.drop_piece();
+            let score=evaluate(&placed,rows,false);
+            if best.as_ref().is_none_or(|b|score>b.0){
+                let mut keys=VecDeque::from(vec![b'w';r]);
+                let dx=trial.active.x-rotated.active.x;
+                for _ in 0..dx.unsigned_abs(){keys.push_back(if dx<0{b'a'}else{b'd'});}
+                keys.push_back(b'x');best=Some((score,keys));
+            }
+            if !trial.shift(1,0){break;}
+        }
+        rotated.rotate();
+    }
+    best.map_or_else(||VecDeque::from([b'x']),|b|b.1)
+}
 fn evaluate(g:&Game,cleared:u32,master:bool)->i32{
     if g.dead{return -100_000;}
     let mut heights=[0i32;WIDTH];let mut holes=0i32;let mut covered=0i32;

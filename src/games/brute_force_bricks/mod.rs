@@ -9,7 +9,7 @@ const SESSION_LIMIT:Duration=Duration::from_secs(30*60);
 const INPUT_BUDGET:usize=64;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum Key { Move(i8), Launch, Pause, Stop, Glide, Quit, Ignore }
+enum Key { Move(i8), Launch, Pause, Stop, Glide, Charge, Laser, Quit, Ignore }
 
 #[derive(Default)]
 struct Keys { escape:u8, parameters:u8 }
@@ -38,13 +38,13 @@ impl Keys {
         match byte.to_ascii_lowercase() {
             b'a'|b'h'|b'4'=>Key::Move(-1),
             b'd'|b'l'|b'6'=>Key::Move(1),
-            b' '=>Key::Launch,b'p'=>Key::Pause,b's'=>Key::Stop,b'g'=>Key::Glide,_=>Key::Ignore,
+            b' '=>Key::Launch,b'p'=>Key::Pause,b's'=>Key::Stop,b'g'=>Key::Glide,b'c'=>Key::Charge,b'f'=>Key::Laser,_=>Key::Ignore,
         }
     }
 }
 
 #[derive(Default,Debug,PartialEq,Eq)]
-struct Actions {direction:i8,launch:bool,pause:bool,stop:bool,glide:bool}
+struct Actions {direction:i8,launch:bool,pause:bool,stop:bool,glide:bool,charge:bool,laser:bool}
 fn collect(input:&Receiver<u8>,keys:&mut Keys,deadline:Instant)->Result<Actions,Outcome> {
     let mut action=Actions::default();
     for _ in 0..INPUT_BUDGET {
@@ -56,6 +56,8 @@ fn collect(input:&Receiver<u8>,keys:&mut Keys,deadline:Instant)->Result<Actions,
                 Key::Pause=>action.pause=!action.pause,
                 Key::Stop=>{action.stop=true;action.direction=0;},
                 Key::Glide=>action.glide=!action.glide,
+                Key::Charge=>action.charge=true,
+                Key::Laser=>action.laser=true,
                 Key::Quit=>return Err(Outcome::Quit),
                 Key::Ignore=>{},
             },
@@ -71,7 +73,8 @@ fn collect(input:&Receiver<u8>,keys:&mut Keys,deadline:Instant)->Result<Actions,
 fn draw(out:&mut impl Write,g:&Game,interactive:bool)->io::Result<()> {
     if interactive {write!(out,"\x1b[2J\x1b[H")?;}
     writeln!(out,"BRUTE FORCE BRICKS")?;
-    writeln!(out,"STAGE {} {} | LIVES {} | SCORE {} | BRICKS {}",g.level,g.title(),g.lives,g.score,g.remaining)?;
+    if let Some((hp,open))=g.boss_status(){writeln!(out,"STAGE {} {} | HP {} {} | LIVES {} | SCORE {}",g.level,g.title(),hp,if open{"OPEN"}else{"SHIELD"},g.lives,g.score)?;}
+    else{writeln!(out,"STAGE {} {} | LIVES {} | SCORE {} | BRICKS {}",g.level,g.title(),g.lives,g.score,g.remaining)?;}
     let status=match g.phase {
         Phase::Serve=>"READY: SPACE TO SERVE",
         Phase::Playing if g.paused=>"PAUSED: P TO RESUME",
@@ -80,7 +83,7 @@ fn draw(out:&mut impl Write,g:&Game,interactive:bool)->io::Result<()> {
     };
     writeln!(out,"{status} | PADDLE COL {}",g.paddle_col()+1)?;
     let color=interactive && std::env::var("TERM").is_ok_and(|t|t!="dumb");
-    writeln!(out,"COMBO {} | BALLS {} | W {}s S {}s | GLIDE {}",g.combo*2,g.ball_count(),g.wide.div_ceil(30),g.slow.div_ceil(30),if g.glide {"ON"}else{"OFF"})?;
+    writeln!(out,"COMBO {} | BALLS {} | W {}s S {}s | GLIDE {} | C {}{} F {}",g.combo*2,g.ball_count(),g.wide.div_ceil(30),g.slow.div_ceil(30),if g.glide {"ON"}else{"OFF"},g.charges,if g.charging>0{"*"}else{""},g.lasers)?;
     for y in 0..HEIGHT {
         write!(out,"|")?;
         let mut prior=0;
@@ -88,9 +91,10 @@ fn draw(out:&mut impl Write,g:&Game,interactive:bool)->io::Result<()> {
             let cell=if g.ball_at(x,y) {'o'}
                 else if y==PADDLE_Y && g.covered(x) {'='}
                 else if let Some(c)=g.drop_glyph(x,y) {c}
+                else if let Some(c)=g.boss_glyph(x,y){c}
                 else {g.brick_glyph(x,y)};
             if color {
-                let hue=match cell {'#'=>45,'2'=>215,'3'=>203,'X'=>245,'='=>81,'o'=>231,' '=>0,_=>118};
+                let hue=match cell {'#'=>45,'2'=>215,'3'=>203,'X'=>245,'='=>81,'o'=>231,'B'=>245,'b'=>196,'!'=>208,'|'=>226,' '=>0,_=>118};
                 if hue!=prior {write!(out,"\x1b[0m")?;if hue!=0 {write!(out,"\x1b[38;5;{hue}m")?;}prior=hue;}
                 write!(out,"{}",match cell {'#'|'2'|'3'|'X'=>'█','='=>'━','o'=>'●',c=>c})?;
             }else{write!(out,"{cell}")?;}
@@ -99,13 +103,18 @@ fn draw(out:&mut impl Write,g:&Game,interactive:bool)->io::Result<()> {
         writeln!(out,"|")?;
     }
     writeln!(out,"+{}+","-".repeat(WIDTH as usize))?;
-    write!(out,"A/D MOVE | SPACE SERVE | G GLIDE | S STOP | P PAUSE | Q QUIT")?;
+    write!(out,"A/D MOVE SPACE SERVE G GLIDE S STOP C CHARGE F LASER P PAUSE Q QUIT")?;
     if !interactive {writeln!(out)?;}
     out.flush()
 }
 
 fn run(out:&mut impl Write,input:Receiver<u8>,rec:Option<&Recorder>,interactive:bool)->io::Result<()> {
-    let start=Instant::now();let mut game=Game::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().subsec_nanos());
+    run_controlled(out,input,rec,interactive,None)
+}
+fn run_controlled(out:&mut impl Write,input:Receiver<u8>,rec:Option<&Recorder>,interactive:bool,
+    mut pilot:Option<&mut crate::benchmark::Pilot>)->io::Result<()> {
+    let start=Instant::now();let seed=pilot.as_ref().map_or_else(||std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().subsec_nanos(),|p|p.rng as u32);
+    let mut game=Game::new(seed);
     let result:io::Result<Outcome>=(|| {
         draw(out,&game,interactive)?;
         let mut keys=Keys::default();
@@ -113,9 +122,16 @@ fn run(out:&mut impl Write,input:Receiver<u8>,rec:Option<&Recorder>,interactive:
         while start.elapsed()<SESSION_LIMIT {
             let step=Duration::from_millis(FRAME_MS);
             let until=(Instant::now()+step).min(start+SESSION_LIMIT);
-            let action=match collect(&input,&mut keys,until) {
-                Ok(a)=>a,Err(o)=>return Ok(o),
-            };
+            let action=if let Some(p)=pilot.as_deref_mut(){
+                p.wait_until(until);if p.expired(){return Ok(Outcome::Quit);}
+                p.count();let offset=(p.random()%7) as f32-3.;
+                let delta=game.bot_target(offset)-game.paddle;
+                let direction=if delta.abs()>1.5{delta.signum() as i8}else{0};
+                let open=game.boss_status().is_none_or(|(_,open)|open);
+                Actions{direction,launch:game.phase==Phase::Serve,stop:direction==0,
+                    charge:open&&game.charges>0,laser:open&&game.lasers>0,..Actions::default()}
+            }else{match collect(&input,&mut keys,until){Ok(a)=>a,Err(o)=>return Ok(o)}};
+
             if start.elapsed()>=SESSION_LIMIT {return Ok(Outcome::Disconnect);}
             if action!=Actions::default(){last_input=Instant::now();}
             if last_input.elapsed()>=Duration::from_secs(300){return Ok(Outcome::Disconnect);}
@@ -125,6 +141,8 @@ fn run(out:&mut impl Write,input:Receiver<u8>,rec:Option<&Recorder>,interactive:
             if action.stop {game.stop();}
             if action.direction!=0 {game.move_paddle(action.direction);}
             if action.launch {game.launch();}
+            if action.charge {game.start_charge();}
+            if action.laser {game.fire_laser();}
             game.tick();
             dirty|=game!=previous;
             if (dirty && last_render.elapsed()>=Duration::from_millis(66)) || game.phase!=previous.phase || action.pause || action.glide {draw(out,&game,interactive)?;last_render=Instant::now();dirty=false;}
@@ -144,6 +162,9 @@ fn run(out:&mut impl Write,input:Receiver<u8>,rec:Option<&Recorder>,interactive:
     out.flush()
 }
 
+pub fn benchmark(pilot:&mut crate::benchmark::Pilot,out:&mut crate::benchmark::Output)->io::Result<()> {
+    let (_tx,rx)=std::sync::mpsc::channel();run_controlled(out,rx,None,true,Some(pilot))
+}
 pub fn launch()->io::Result<()> {
     let recorder=Recorder::from_session(GameId::BruteForceBricks);
     terminal::run_with_io(|out,input,interactive|run(out,input,recorder.as_ref(),interactive))

@@ -3,6 +3,7 @@ mod games;
 mod rotation;
 mod terminal;
 mod score;
+mod benchmark;
 
 use std::io;
 use std::time::SystemTime;
@@ -21,12 +22,13 @@ fn main() -> io::Result<()> {
     // Direct local invocation supports an allowlisted override for development.
     // The SSH ForceCommand wrapper never passes any user-supplied arguments.
     let args:Vec<_>=std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s|s=="--benchmark"){return benchmark::command(&args[1..]);}
     let game=match args.as_slice() {
         []=>game,
         [flag,id] if flag=="--game"=>games::GameId::from_id(id)
             .ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"unknown game ID"))?,
         [flag] if flag=="--today"=>{println!("{}",game.id());return Ok(());},
-        _=>return Err(io::Error::new(io::ErrorKind::InvalidInput,"usage: fail2play [--today | --game ID]")),
+        _=>return Err(io::Error::new(io::ErrorKind::InvalidInput,"usage: fail2play [--today | --game ID | --benchmark ID|all --bots N --seconds S --report-dir PATH]")),
     };
     // No re-selection within a live session, even across midnight.
     if game != games::GameId::BlockTarpit {

@@ -336,3 +336,12 @@ python3 tests/test_live_keypress.py
 python3 tests/test_live_keypress.py --ssh block-tarpit
 python3 tests/test_duel_ssh.py
 ```
+
+## Operator CPU load test
+
+```sh
+target/release/fail2play --benchmark block-tarpit --bots 8 --seconds 60
+```
+
+See [local bot benchmarking](../../../docs/BOT-BENCHMARK.md) for private test rooms,
+per-game CPU reports and Docker resource limits.

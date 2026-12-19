@@ -106,13 +106,17 @@ fn win(g:Game,side:Side)->Option<Outcome> {
 }
 
 fn run(out:&mut impl Write,input:Receiver<u8>,path:&Path,rec:Option<&Recorder>,interactive:bool)->io::Result<()> {
+    run_controlled(out,input,path,rec,interactive,None)
+}
+fn run_controlled(out:&mut impl Write,input:Receiver<u8>,path:&Path,rec:Option<&Recorder>,
+    interactive:bool,mut pilot:Option<&mut crate::benchmark::Pilot>)->io::Result<()> {
     let opened=Instant::now();
     let mut last=None;
     let mut side=Side::Left;
     let result:io::Result<Outcome>=(|| {
         menu(out,interactive)?;
         let menu_deadline=opened+MENU_LIMIT;
-        let multiplayer=loop {
+        let multiplayer=if let Some(p)=pilot.as_ref(){p.multiplayer}else{loop {
             if Instant::now()>=menu_deadline {return Ok(Outcome::Disconnect);}
             match input.recv_timeout(menu_deadline.saturating_duration_since(Instant::now())) {
                 Ok(b'q'|b'Q'|3)=>return Ok(Outcome::Quit),
@@ -121,16 +125,18 @@ fn run(out:&mut impl Write,input:Receiver<u8>,path:&Path,rec:Option<&Recorder>,i
                 Err(_)=>return Ok(Outcome::Disconnect),
                 Ok(_)=>std::thread::sleep(Duration::from_millis(25)),
             }
-        };
+        }};
         let began=Instant::now();
         let mut keys=Keys::default();
         if !multiplayer {
             let mut g=Game::default();
             last=Some(g);draw(out,g,side,None,interactive)?;
             while began.elapsed()<MATCH_LIMIT {
-                let direction=match collect(&input,&mut keys,Instant::now()+TICK) {
-                    Ok(d)=>d,Err(o)=>return Ok(o)
-                };
+                let direction=if let Some(p)=pilot.as_deref_mut(){
+                    p.wait_until(Instant::now()+TICK);if p.expired(){return Ok(Outcome::Quit);}
+                    p.count();bot_direction(g,side,p)
+                }else{match collect(&input,&mut keys,Instant::now()+TICK){Ok(d)=>d,Err(o)=>return Ok(o)}};
+
                 g.move_paddle(side,direction);g.ai();g.tick();
                 if last!=Some(g) {last=Some(g);draw(out,g,side,None,interactive)?;}
                 if let Some(o)=win(g,side) {return Ok(o);}
@@ -142,6 +148,7 @@ fn run(out:&mut impl Write,input:Receiver<u8>,path:&Path,rec:Option<&Recorder>,i
             side=client.side;
             let mut direction=0;let mut previous=None;let mut paired_at=None;
             loop {
+                if pilot.as_ref().is_some_and(|p|p.expired()){return Ok(Outcome::Quit);}
                 let view=client.poll(direction).map_err(storage)?;
                 match view {
                     View::Waiting=>{
@@ -163,9 +170,11 @@ fn run(out:&mut impl Write,input:Receiver<u8>,path:&Path,rec:Option<&Recorder>,i
                 }
                 previous=Some(view);
                 let interval=if view==View::Waiting {Duration::from_millis(250)}else{TICK};
-                direction=match collect(&input,&mut keys,Instant::now()+interval) {
-                    Ok(d)=>d,Err(o)=>return Ok(o)
-                };
+                direction=if let Some(p)=pilot.as_deref_mut(){
+                    p.wait_until(Instant::now()+interval);if p.expired(){return Ok(Outcome::Quit);}
+                    match view{View::Active(g)=>{p.count();bot_direction(g,side,p)},_=>0}
+                }else{match collect(&input,&mut keys,Instant::now()+interval){Ok(d)=>d,Err(o)=>return Ok(o)}};
+
                 if view==View::Waiting {direction=0;}
             }
         }
@@ -181,6 +190,15 @@ fn run(out:&mut impl Write,input:Receiver<u8>,path:&Path,rec:Option<&Recorder>,i
     out.flush()
 }
 
+fn bot_direction(g:Game,side:Side,p:&mut crate::benchmark::Pilot)->i8{
+    // Bounded imperfect return policy. Occasional aim offset creates points.
+    let target=(g.y+(p.random()%5) as i8-2).clamp(HALF,HEIGHT-1-HALF);
+    let delta=target-g.paddles[side.index()];
+    if delta.abs()<=1{0}else{delta.signum() as i8}
+}
+pub fn benchmark(path:&Path,pilot:&mut crate::benchmark::Pilot,out:&mut crate::benchmark::Output)->io::Result<()> {
+    let (_tx,rx)=std::sync::mpsc::channel();run_controlled(out,rx,path,None,true,Some(pilot))
+}
 pub fn launch()->io::Result<()> {
     let path=std::env::var_os("TARPIT_PADDLE_DB").map(PathBuf::from)
         .unwrap_or_else(||PathBuf::from("paddle.sqlite3"));

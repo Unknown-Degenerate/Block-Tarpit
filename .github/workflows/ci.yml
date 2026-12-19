@@ -20,6 +20,7 @@ jobs:
       - run: python3 tests/test_depths_schema.py
       - run: cargo build --release
       - run: python3 tests/test_live_keypress.py
+      - run: python3 tests/test_bot_benchmark.py
       - run: python3 tests/test_counter_multiplayer.py
       - run: python3 tests/test_depths_multiplayer.py
       - run: python3 tests/test_packet_paddle_pty.py --complete
