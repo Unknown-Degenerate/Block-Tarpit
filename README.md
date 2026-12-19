@@ -1,5 +1,12 @@
 # Fail2Play — NetHack
 
+**Branch release: v0.11.3 preview · `games/nethack`**
+
+Upstream 3.6.7 tty engine, isolated sessions, first-connection character creation, keypad and vi movement.
+
+[Detailed gameplay, controls, scoring and validation](src/games/nethack/README.md).
+Actual container confinement and extended human play remain release gates.
+
 **v0.11.3 preview · `games/nethack`**
 
 The genuine upstream NetHack 3.6.7 terminal dungeon crawler, integrated as the
