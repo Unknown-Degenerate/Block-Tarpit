@@ -329,3 +329,9 @@ after the release gates have been verified.
 - Pinned v1.14.1 terminal build, private PTY and state, native score parser.
 - Upstream build and SSH gameplay gates are pending; do not deploy publicly yet.
 - Test roster pins brogue-ce. Angband follows in its own branch.
+
+### v0.18.0 — Angband adapter preview
+
+- Pinned 4.2.5 curses build, private resource aliases and score parsing; both external games retain separate adapters and README files.
+- Native engine build, complete campaign, SSH movement, isolation and score import remain release gates.
+- Test roster pins angband.

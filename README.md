@@ -1,12 +1,12 @@
-# Fail2Play — Brogue CE
+# Fail2Play — Angband
 
-**v0.17.0 preview · games/brogue-ce**
+**v0.18.0 preview · games/angband**
 
-An isolated SSH arcade honeypot. This branch adds the pinned upstream Brogue CE
-terminal adapter. Completing a game does not grant real access.
+An isolated SSH arcade honeypot. This branch adds the pinned upstream Angband
+terminal adapter alongside Brogue CE. Completing a game does not grant real access.
 
-See [Brogue CE controls, build and validation](src/games/brogue_ce/README.md).
-The branch pins Brogue CE, not Port Invaders, in the test roster.
+See [Angband controls, build and validation](src/games/angband/README.md).
+The branch pins Angband in the test roster.
 Native engine build and live SSH validation are still pending.
 
 ## Block-Tarpit update
@@ -44,6 +44,7 @@ and no production score writes. See [benchmark details](docs/BOT-BENCHMARK.md).
 - [Packet Crossing](src/games/packet_crossing/README.md)
 - [Port Invaders](src/games/port_invaders/README.md)
 - [Brogue CE](src/games/brogue_ce/README.md)
+- [Angband](src/games/angband/README.md)
 - [Roadmap and release gates](docs/ROADMAP.md)
 
-Next: Angband adapter preview; do not merge unvalidated engines into main.
+Next: validate the eleven-game roster and integrate reviewed branches into main.

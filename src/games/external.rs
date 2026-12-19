@@ -66,10 +66,10 @@ fn spawn(spec:&Engine,root:&Path,area:&Path,slave:File)->io::Result<Running>{
             if libc::fcntl(fd,libc::F_SETFD,0)<0{return Err(io::Error::last_os_error());}Ok(())
         });}
     }
-    (spec.configure)(&mut cmd,root,area);
     cmd.env_clear().env("TERM","xterm").env("TERMINFO",root.join("terminfo")).env("HOME",area)
         .env("USER","player").env("LOGNAME","player").env("LC_ALL","C").env("TZ","UTC0")
         .current_dir(area).stdin(Stdio::from(slave.try_clone()?)).stdout(Stdio::from(slave.try_clone()?)).stderr(Stdio::from(slave));
+    (spec.configure)(&mut cmd,root,area);
     let child=cmd.spawn()?;drop(rules);drop(policy);Ok(Running(child))
 }
 pub(super) fn bounded_read(path:&Path,max:u64)->Option<Vec<u8>>{

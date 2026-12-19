@@ -9,6 +9,7 @@ mod brute_force_bricks;
 mod packet_crossing;
 mod port_invaders;
 mod brogue_ce;
+mod angband;
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
 mod external;
 
@@ -26,6 +27,7 @@ pub enum GameId {
     PacketCrossing,
     PortInvaders,
     BrogueCe,
+    Angband,
 }
 impl GameId {
     pub fn from_id(id: &str) -> Option<Self> {
@@ -40,6 +42,7 @@ impl GameId {
             "packet-crossing" => Some(Self::PacketCrossing),
             "port-invaders" => Some(Self::PortInvaders),
             "brogue-ce" => Some(Self::BrogueCe),
+            "angband" => Some(Self::Angband),
             _ => None,
         }
     }
@@ -56,6 +59,7 @@ impl GameId {
             Self::PacketCrossing => "packet-crossing",
             Self::PortInvaders => "port-invaders",
             Self::BrogueCe => "brogue-ce",
+            Self::Angband => "angband",
         }
     }
 }
@@ -73,6 +77,7 @@ pub fn launch(game: GameId) -> io::Result<()> {
         GameId::PacketCrossing => packet_crossing::launch(),
         GameId::PortInvaders => port_invaders::launch(),
         GameId::BrogueCe => brogue_ce::launch(),
+        GameId::Angband => angband::launch(),
     }
 }
 
