@@ -150,7 +150,7 @@ mod tests {
     }
     #[test]
     fn formation_selection_has_no_repeats_and_respects_receiver_eligibility() {
-        for occupied in 0..=16 {
+        for occupied in 0..=super::super::HEIGHT {
             let eligible = if occupied == 1 || occupied == 2 { 10 } else { 9 };
             for last in std::iter::once(None).chain((0..10).map(Some)) {
                 let choices: std::collections::HashSet<_> =

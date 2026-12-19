@@ -51,6 +51,16 @@ mod tests {
         assert_eq!(select_daily(&roster,DAY-1),Some(GameId::BlockTarpit));
         assert_eq!(select_daily(&roster,DAY),Some(GameId::RogueAccess));
         assert_eq!(select_daily(&roster,2*DAY),Some(GameId::BlockTarpit));
+        let three=parse_schedule("block-tarpit\nrogue-access\nthe-counter").unwrap();
+        assert_eq!(select_daily(&three,2*DAY),Some(GameId::TheCounter));
+        assert_eq!(select_daily(&three,3*DAY),Some(GameId::BlockTarpit));
+    }
+    #[test]
+    fn single_game_test_schedule_is_fixed_across_days() {
+        let roster=parse_schedule("block-tarpit\n# rogue-access").unwrap();
+        for day in 0..365 {
+            assert_eq!(select_daily(&roster,day*DAY),Some(GameId::BlockTarpit));
+        }
     }
     #[test]
     fn rejects_unknown_and_duplicate_ids() {

@@ -2,6 +2,7 @@
 # Ignore all SSH-supplied arguments; this is the account's only executable shell.
 export TARPIT_SCORE_DB=/data/highscores.sqlite3
 export TARPIT_MATCH_DB=/run/tarpit/matches.sqlite3
+export TARPIT_COUNTER_DB=/data/counter.sqlite3
 
 # The executable also enables keypress mode for every game, including direct
 # local invocations. This wrapper provides an extra PTY guard and restoration.

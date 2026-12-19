@@ -2,8 +2,11 @@
 
 An isolated SSH arcade honeypot with daily game rotation. The first installed
 games are Block-Tarpit, an original terminal falling-block puzzle, and
-Rogue Access, an original procedural dungeon game.
-A decoy banner presents the puzzle as an interactive shell-access challenge.
+Rogue Access, an original procedural dungeon game. The v0.9.0 development
+branch adds [The Counter](src/games/the_counter/README.md), an original
+shared persistent crate-pushing campaign with 254 original levels, pending release validation.
+Block-Tarpit begins directly with the single title `ACCESS VERIFICATION`,
+which stays the same throughout solo and multiplayer sessions.
 No performance, password, session argument, or command can grant shell access.
 
 ## Mandatory immediate keypress input
@@ -51,7 +54,7 @@ python3 tests/test_live_keypress.py --ssh rogue-access
 ```
 
 The SSH test targets the disposable localhost test service on port 2222.
-CI tests both games independently with temporary single-game schedules.
+CI tests each compiled game independently with temporary single-game schedules.
 **Passing both the direct and SSH keypress tests is a release gate for every
 new game.** Never introduce a line-oriented input loop.
 
@@ -63,9 +66,14 @@ game stays unchanged across midnight. The compiled allowlist rejects unknown
 or duplicate IDs. The schedule is embedded during the build; editing it
 requires rebuilding once, not restarting the service each day.
 
-The v0.7.3 preview registers `block-tarpit` and `rogue-access`, alternating on
-UTC dates. Use `cargo run -- --today` to print the active title, or
-`cargo run -- --game rogue-access` for a local test. The SSH wrapper ignores
+The v0.7.4 preview registers `block-tarpit` and `rogue-access`. For
+the vanish-zone playtest, `rotation.conf` is temporarily pinned to
+`block-tarpit`, so every new SSH connection starts Block-Tarpit on every
+date. Use `cargo run -- --today` to print the active title, or
+`cargo run -- --game rogue-access` for a local test of the other game.
+
+To restore alternating daily games, uncomment `rogue-access` in
+`rotation.conf` and run `./start.sh` to rebuild/recreate the container. The SSH wrapper ignores
 all remote command arguments, so a client cannot select a different title. See [the implementation roadmap](docs/ROADMAP.md) for the planned
 titles, release gates, and dedicated branches.
 
@@ -76,7 +84,13 @@ cargo test
 cargo run --release -- --game block-tarpit
 ```
 
-The original 10 × 16 well uses only the seven mathematical tetrominoes (I, J, L, O, S, T, Z).
+The well is 10 columns × 20 stored rows, with 16 visible rows and four
+hidden rows above them (the vanish zone). Both duel wells display only the
+visible portion. New pieces spawn with their lowest cells visible;
+partial locks and garbage can occupy the hidden buffer, and line clears
+reveal stored blocks. Game over occurs on blocked spawn, fully hidden lock,
+or overflow beyond the buffer. The game uses only the seven mathematical
+tetrominoes (I, J, L, O, S, T, Z).
 A retro terminal interface displays a live next-piece preview, current points,
 the number of cleared lines, and per-shape draw counts. PTY clients get
 colored blocks and a stationary screen; scripted clients receive plain ASCII
@@ -116,6 +130,18 @@ remains to offer at altars for healing, tempering or a ward.
 See [Rogue Access's expedition rules](src/games/rogue_access/README.md) for gear, scoring
 and progression. Completing the fictional archive closes the decoy session;
 it cannot grant actual system access. The existing leaderboard is preserved.
+
+## The Counter — shared campaign (v0.9.0 preview)
+
+Push crates onto targets in 254 original levels with up to eight concurrent
+players. WASD/HJKL move and push, R resets the shared room
+(with a global 45-second cooldown), and Q/Ctrl-C disconnects. Moves are
+validated atomically in SQLite; unsolved progress survives all clients leaving.
+Completing a level advances all players atomically. Completing the final
+level ends participating sessions; the next login starts a fresh campaign. The new adapter is available for local tests with
+`cargo run --release -- --game the-counter` but is not in the default rotation.
+See [its README](src/games/the_counter/README.md) for controls, score rules,
+database details, and the isolated four-player validation procedure.
 
 ## Isolated container
 
@@ -194,9 +220,9 @@ challenge. A defeated or disconnected opponent leaves the remaining player
 in solo play; another unpaired session can join later. With 4 connections,
 two independent matches can run. An odd extra player waits while playing solo.
 
-A container-local SQLite match registry exchanges 160-cell board snapshots
-and garbage every 250 ms. v0.7.3 requires a container rebuild/recreation
-from the old 144-cell schema. The transient registry is on tmpfs and is
+A container-local SQLite match registry exchanges 200-cell board snapshots
+(including the vanish zone) and garbage every 250 ms. v0.7.4 requires
+container rebuild/recreation from the old 160-cell schema. The transient registry is on tmpfs and is
 recreated; do not delete the persistent high-score volume. The registry
 uses bounded queues (32 ordinary rows and four formation events per player),
 and clears disconnected or stale matches (15-second
@@ -268,9 +294,10 @@ The preserved `block-tarpit` branch contains the old standalone project.
 
 ## Development status and unfinished work
 
-The v0.7.3 preview contains the daily dispatcher, Block-Tarpit (including
+The v0.7.4 preview contains the daily dispatcher, Block-Tarpit (including
 ADH-D-DoS duels), Rogue Access, and the shared keypress implementation.
-Stable main remains at v0.6.1 until the preview passes its release gates.
+The v0.9.0 development branch implements The Counter on top of that preview.
+Stable integration and rotation changes remain gated on validation.
 
 ### Validation checklist
 
@@ -281,8 +308,12 @@ Stable main remains at v0.6.1 until the preview passes its release gates.
   locale. Portuguese-locale coverage requires that locale to be installed.
 - [x] v0.7.2 Rust compilation, unit tests and live SSH single-key tests
   passed for both games (operator report, 2026-12-18).
-- [ ] Build v0.7.3 and run Rust unit tests, including the new ten-column
-  well, fourth-quad cadence, and nonrepeating layout selection.
+- [x] v0.7.3 Rust compilation and unit tests passed (operator report,
+  2026-12-18).
+- [ ] Build v0.7.4 and run Rust tests for the vanish zone, hidden locks,
+  spawn collision, overflow, snapshot size and visible-only rendering.
+- [ ] Test Block-Tarpit through SSH using the pinned configuration, then
+  restore the two-title rotation after the playtest.
 - [ ] Repeat both games' live SSH keypress tests in the rebuilt container.
 - [ ] Run the compiled direct-terminal PTY regression test for both games
   (not separately reported). Check held keys, latency, terminal sizes,
@@ -294,23 +325,26 @@ Stable main remains at v0.6.1 until the preview passes its release gates.
 - [ ] Play Block-Tarpit with two, three and four simultaneous sessions;
   check pairing, fourth-quad cadence, nonrepeating formations, score multipliers,
   top-outs and stale-session cleanup.
-  See the [Block-Tarpit validation checklist](src/games/block_tarpit/README.md#validation-status--v073-preview).
+  See the [Block-Tarpit validation checklist](src/games/block_tarpit/README.md#validation-status--v074-preview).
 - [ ] Complete the [Rogue Access gameplay test checklist](src/games/rogue_access/README.md#still-to-test).
+- [x] The Counter original layout and production SQL offline checks.
+- [ ] Complete [The Counter validation](src/games/the_counter/README.md#validation-and-limitations) before enabling its rotation slot.
 - [ ] Stress-test collective CPU, memory and PID ceilings and session isolation.
   Validate SSH routing in an authorized lab, including key-only management
   access, decoy separation, and refusal of shell commands and forwarding.
 
 Offline regressions passed in the development workspace. Rust and live SSH
 keypress passes for v0.7.2 were reported by the operator on 2026-12-18;
-their detailed logs were not supplied. The changed v0.7.3 build has not yet
-been compiled or exercised through live SSH here. These results do not establish
+their detailed logs were not supplied. The operator also reported v0.7.3
+Rust tests passing. The changed v0.7.4 build has not yet been compiled or
+exercised through live SSH here. These results do not establish
 production hardening or completion of the remaining release gates.
 
 ### Implementation queue
 
 1. Resolve issues discovered during preview testing before merging to stable.
-2. **The Counter** — original shared crate-pushing puzzle, persistent board,
-   transactional moves and bounded resets.
+2. **The Counter** — implemented in v0.9.0 preview; compile, integration and
+   live SSH release gates remain pending.
 3. **The Depths** — original shared dungeon, hunger, pets, corpses, loot and
    pseudonymous player listings.
 4. **NetHack** — licensed upstream integration with an isolated terminal adapter.

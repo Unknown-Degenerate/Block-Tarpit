@@ -1,4 +1,4 @@
-"""Real PTY test of both compiled games, or of one game through the SSH service.
+"""Real PTY test of the compiled games, or of one game through the SSH service.
 
 Every move and quit is transmitted as a single byte, with NO newline.
 """
@@ -6,21 +6,24 @@ import argparse
 import os
 import pathlib
 import pty
+import re
 import select
 import subprocess
 import termios
+import tempfile
 import time
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 CASES={
-    "block-tarpit":(b"BLOCK TARPIT / ACCESS VERIFICATION",b"x",b"SCORE: 5"),
+    "block-tarpit":(b"ACCESS VERIFICATION",b"x",b"SCORE: 5"),
     "rogue-access":(b"ROGUE ACCESS",b".",b"TURNS 1"),
+    "the-counter":(b"THE COUNTER | SHARED ROOM",b"d",b"MOVES 1"),
 }
 
-def run_case(game,command):
+def run_case(game,command,env=None):
     master,slave=pty.openpty()
     before=termios.tcgetattr(slave)
-    proc=subprocess.Popen(command,stdin=slave,stdout=slave,stderr=slave)
+    proc=subprocess.Popen(command,stdin=slave,stdout=slave,stderr=slave,env=env)
     output=bytearray()
     def wait_for(marker,timeout=9):
         deadline=time.monotonic()+timeout
@@ -47,6 +50,10 @@ def run_case(game,command):
         wait_for(b"SESSION CLOSED",timeout=6) if game=="rogue-access" else wait_for(b"ACCESS DENIED",timeout=6)
         assert proc.wait(timeout=6)==0, f"{game}: nonzero exit"
         assert termios.tcgetattr(slave)==before, f"{game}: PTY was not restored"
+        if game == "block-tarpit":
+            assert re.search(rb"(?:^|\n|\x1b\[H)ACCESS VERIFICATION\r*\n", output), output
+            for forbidden in (b"fail2play", b"block tarpit", b"block-tarpit", b"duel verification"):
+                assert forbidden not in output.lower(), (forbidden, output)
         print(f"PASS: {game}: single-byte action, clean Ctrl-C, restored PTY")
     finally:
         if proc.poll() is None:
@@ -67,4 +74,7 @@ if __name__=="__main__":
              "-o","BatchMode=yes","visitor@127.0.0.1"]
         run_case(args.ssh,cmd)
     else:
-        for game in CASES:run_case(game,[args.binary,"--game",game])
+        with tempfile.TemporaryDirectory() as directory:
+            for game in CASES:
+                env=dict(os.environ,TARPIT_COUNTER_DB=str(pathlib.Path(directory)/"counter.sqlite3")) if game=="the-counter" else None
+                run_case(game,[args.binary,"--game",game],env)

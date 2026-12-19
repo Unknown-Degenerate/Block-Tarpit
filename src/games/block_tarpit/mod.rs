@@ -13,7 +13,9 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const WIDTH: usize = 10;
-const HEIGHT: usize = 16;
+const VISIBLE_HEIGHT: usize = 16;
+const VANISH_ROWS: usize = 4;
+const HEIGHT: usize = VISIBLE_HEIGHT + VANISH_ROWS;
 const SAVE_INTERVAL: Duration = Duration::from_secs(30);
 const INPUT_INTERVAL: Duration = Duration::from_millis(20);
 const RENDER_INTERVAL: Duration = Duration::from_millis(150);
@@ -112,9 +114,12 @@ impl Game {
         let i = self.next_kind;
         self.next_kind = self.next();
         let piece_width = 1 + SHAPES[i].iter().map(|c| c.0).max().unwrap_or(0);
+        // Spawn with the lowest cells on the first visible row. The upper
+        // cells of taller pieces remain in the hidden buffer until they fall.
+        let bottom = SHAPES[i].iter().map(|c| c.1).max().unwrap_or(0);
         self.active = Piece {
             x: ((WIDTH as i32 - piece_width) / 2).max(0),
-            y: 0, cells: SHAPES[i].to_vec(), kind: i
+            y: VANISH_ROWS as i32 - bottom, cells: SHAPES[i].to_vec(), kind: i
         };
         self.dead = !self.fits(&self.active);
         if !self.dead {
@@ -165,6 +170,12 @@ impl Game {
     }
     fn lock(&mut self) -> u32 {
         if self.dead || !self.fits(&self.active) { self.dead = true; return 0; }
+        // Partial locks may persist in the buffer; a piece entirely above the
+        // visible well is a lock-out. Do not score a rejected lock.
+        if self.active.cells.iter().all(|&(_,dy)| self.active.y+dy < VANISH_ROWS as i32) {
+            self.dead=true;
+            return 0;
+        }
         for &(dx,dy) in &self.active.cells {
             self.board[(self.active.y+dy) as usize][(self.active.x+dx) as usize] = (self.active.kind + 1) as u8;
         }
@@ -186,7 +197,7 @@ impl Game {
         self.rows.saturating_add(self.versus_rows).saturating_mul(100)
             .saturating_add(self.placed.saturating_add(self.versus_placed).saturating_mul(5))
     }
-    fn visible_cell(&self, x:usize, y:usize) -> (u8,bool) {
+    fn cell_at(&self, x:usize, y:usize) -> (u8,bool) {
         let active = !self.dead && self.active.cells.iter().any(|&(dx,dy)|
             (self.active.x+dx,self.active.y+dy)==(x as i32,y as i32));
         (if active { (self.active.kind+1) as u8 } else { self.board[y][x] }, active)
@@ -194,12 +205,14 @@ impl Game {
     fn snapshot(&self)->Snapshot {
         let mut board=Vec::with_capacity(WIDTH*HEIGHT);
         for y in 0..HEIGHT {
-            for x in 0..WIDTH { board.push(self.visible_cell(x,y).0); }
+            for x in 0..WIDTH { board.push(self.cell_at(x,y).0); }
         }
         Snapshot { board,score:self.score(),lines:self.rows }
     }
     fn insert_garbage_mask(&mut self, mask:u16) {
         if self.dead { return; }
+        // Row zero is the top of the hidden buffer, not the visible ceiling.
+        // Overflow past it ends the game without silently deleting blocks.
         if self.board[0].iter().any(|&v|v!=0) { self.dead=true; return; }
         for y in 0..HEIGHT-1 { self.board[y]=self.board[y+1]; }
         self.board[HEIGHT-1]=std::array::from_fn(|x|
@@ -217,6 +230,7 @@ impl Game {
         x
     }
     fn occupied_rows(&self) -> usize {
+        // Hidden settled blocks matter for formation 10 eligibility too.
         self.board.iter().filter(|row| row.iter().any(|&v|v!=0)).count()
     }
     fn add_garbage(&mut self, attack:Attack) {
@@ -251,7 +265,7 @@ impl Game {
 
     fn render(&self, out: &mut impl Write, secs: u64, interactive: bool, rival: Option<&Rival>) -> io::Result<()> {
         if interactive { write!(out, "\x1b[2J\x1b[H")?; }
-        writeln!(out, "FAIL2PLAY | BLOCK TARPIT / {}", if rival.is_some() { "DUEL VERIFICATION" } else { "ACCESS VERIFICATION" })?;
+        writeln!(out, "ACCESS VERIFICATION")?;
         writeln!(out, "{} lines for release | ELAPSED {:>5}s", RELEASE_LINES, secs)?;
         if let Some(duel)=rival {
             if duel.pause_ms>0 {
@@ -269,10 +283,11 @@ impl Game {
         write!(out, "+{}+   +{}+", "-".repeat(WIDTH*2), "-".repeat(SIDEBAR_WIDTH))?;
         if rival.is_some() { write!(out,"   +{}+", "-".repeat(WIDTH*2))?; }
         writeln!(out)?;
-        for y in 0..HEIGHT {
+        for y in 0..VISIBLE_HEIGHT {
+            let board_y = VANISH_ROWS + y;
             write!(out, "|")?;
             for x in 0..WIDTH {
-                let (kind,falling)=self.visible_cell(x,y);
+                let (kind,falling)=self.cell_at(x,board_y);
                 draw_cell(out,kind,falling,interactive)?;
             }
             write!(out, "|   |")?;
@@ -302,7 +317,7 @@ impl Game {
                 write!(out, "   |")?;
                 for x in 0..WIDTH {
                     // The registry validates the snapshot shape and cell range.
-                    let kind=duel.snapshot.board.get(y*WIDTH+x).copied().unwrap_or(0);
+                    let kind=duel.snapshot.board.get(board_y*WIDTH+x).copied().unwrap_or(0);
                     draw_cell(out,kind,false,interactive)?;
                 }
                 write!(out,"|")?;
@@ -383,8 +398,6 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
     let mut next_render = start + RENDER_INTERVAL;
     let mut dirty = false;
     let end: io::Result<End> = (|| {
-        writeln!(out, "[ FAIL2PLAY / BLOCK TARPIT ]\nInteractive verification required.\n2000 lines for release\nComplete the security challenge to request shell access.\n")?;
-        out.flush()?;
         game.render(out, 0, interactive, None)?;
         loop {
             let now = Instant::now();
@@ -617,8 +630,94 @@ mod tests {
     fn ten_column_well_and_snapshot_geometry() {
         let g=Game::new(7);
         assert_eq!(WIDTH,10);
-        assert_eq!(HEIGHT,16);
-        assert_eq!(g.snapshot().board.len(),160);
+        assert_eq!(VISIBLE_HEIGHT,16);
+        assert_eq!(VANISH_ROWS,4);
+        assert_eq!(HEIGHT,20);
+        assert_eq!(g.snapshot().board.len(),200);
+    }
+    #[test]
+    fn vanish_zone_spawns_all_shapes_at_visible_ceiling() {
+        let mut g=Game::new(17);
+        for kind in 0..SHAPES.len() {
+            g.next_kind=kind;
+            g.spawn();
+            assert!(!g.dead);
+            assert_eq!(g.active.cells.iter().map(|&(_,dy)| g.active.y+dy).max(),
+                       Some(VANISH_ROWS as i32));
+            assert!(g.fits(&g.active));
+        }
+    }
+    #[test]
+    fn partial_hidden_lock_is_retained_and_revealed_by_line_clear() {
+        let mut g=Game::new(17);
+        g.active=Piece { x:0,y:VANISH_ROWS as i32-1,kind:3,cells:SHAPES[3].to_vec() };
+        g.board[VANISH_ROWS+1][0]=1; // support below the O piece
+        assert_eq!(g.lock(),0);
+        assert!(!g.dead);
+        assert_eq!(g.board[VANISH_ROWS-1][0],4);
+        assert_eq!(g.board[VANISH_ROWS][0],4);
+        g.board[VANISH_ROWS]=[1;WIDTH];
+        assert_eq!(g.clear_rows(),1);
+        assert_eq!(g.board[VANISH_ROWS][0],4);
+        assert_eq!(g.board[VANISH_ROWS-1][0],0);
+    }
+    #[test]
+    fn fully_hidden_lock_and_blocked_spawn_top_out() {
+        let mut g=Game::new(17);
+        g.active=Piece { x:0,y:VANISH_ROWS as i32-2,kind:3,cells:SHAPES[3].to_vec() };
+        g.board[VANISH_ROWS][0]=1;
+        assert!(!g.shift(0,1));
+        assert_eq!(g.lock(),0);
+        assert!(g.dead);
+        assert_eq!(g.placed,0);
+        let mut g=Game::new(17);
+        g.next_kind=3;
+        g.board[VANISH_ROWS-1][(WIDTH-2)/2]=1;
+        g.spawn();
+        assert!(g.dead);
+    }
+    #[test]
+    fn garbage_pushes_into_hidden_rows_and_top_outs_only_on_buffer_overflow() {
+        let mut g=Game::new(17);
+        g.board[VANISH_ROWS][0]=1;
+        for shift in 1..=VANISH_ROWS {
+            g.insert_garbage_row(0);
+            assert!(!g.dead);
+            assert_eq!(g.board[VANISH_ROWS-shift][0],1);
+        }
+        g.insert_garbage_row(0);
+        assert!(g.dead);
+        assert_eq!(g.board[0][0],1);
+    }
+    #[test]
+    fn hidden_settled_rows_collide_and_count_for_formation_eligibility() {
+        let mut g=Game::new(17);
+        g.board[0][0]=1;
+        g.board[1][0]=1;
+        g.board[HEIGHT-1][0]=1;
+        assert_eq!(g.occupied_rows(),3);
+        let hidden=Piece { x:0,y:0,kind:0,cells:SHAPES[0].to_vec() };
+        assert!(!g.fits(&hidden));
+    }
+    #[test]
+    fn snapshot_keeps_hidden_rows_but_both_wells_render_only_visible_rows() {
+        let mut g=Game::new(17);
+        g.board[0][0]=GARBAGE_KIND;
+        g.board[VANISH_ROWS][0]=1;
+        let mut peer=Game::new(18);
+        peer.board[0][0]=GARBAGE_KIND;
+        peer.board[VANISH_ROWS][0]=2;
+        let rival=Rival { id:2,snapshot:peer.snapshot(),pause_ms:0 };
+        assert_eq!(rival.snapshot.board[0],GARBAGE_KIND);
+        assert_eq!(g.snapshot().board[0],GARBAGE_KIND);
+        let mut out=Vec::new();
+        g.render(&mut out,0,false,Some(&rival)).unwrap();
+        let text=String::from_utf8(out).unwrap();
+        let rows:Vec<_>=text.lines().filter(|line|line.starts_with('|')).collect();
+        assert_eq!(rows.len(),VISIBLE_HEIGHT);
+        assert!(rows[0].starts_with("|II"));
+        assert!(rows[0].rsplit_once("   |").unwrap().1.starts_with("JJ"));
+        assert!(!rows.iter().any(|line|line.contains("##")));
     }
     #[test]
     fn formation_rows_keep_order_and_preserve_existing_blocks() {
@@ -729,6 +828,24 @@ mod tests {
         assert!(g.goal_reached());
     }
     #[test]
+    fn verification_header_is_identical_in_every_mode() {
+        let g = Game::new(7);
+        let paused = Rival { id:2,snapshot:g.snapshot(),pause_ms:1500 };
+        let active = Rival { id:2,snapshot:g.snapshot(),pause_ms:0 };
+        for rival in [None, Some(&paused), Some(&active)] {
+            for interactive in [false, true] {
+                let mut out = Vec::new();
+                g.render(&mut out, 0, interactive, rival).unwrap();
+                let text = String::from_utf8(out).unwrap();
+                let visible = text.strip_prefix("\x1b[2J\x1b[H").unwrap_or(&text);
+                assert_eq!(visible.lines().next(), Some("ACCESS VERIFICATION"));
+                assert!(!visible.contains("FAIL2PLAY"));
+                assert!(!visible.contains("BLOCK TARPIT"));
+                assert!(!visible.contains("DUEL VERIFICATION"));
+            }
+        }
+    }
+    #[test]
     fn no_ansi_codes_in_scripted_render() {
         let g = Game::new(7);
         let mut out=Vec::new();
@@ -760,7 +877,9 @@ mod tests {
         let mut out=Vec::new();
         run(&mut out,rx,42,None,false).unwrap();
         let s=String::from_utf8(out).unwrap();
-        assert!(s.contains("Interactive verification required"));
+        assert_eq!(s.lines().next(), Some("ACCESS VERIFICATION"));
+        assert!(!s.contains("FAIL2PLAY"));
+        assert!(!s.contains("BLOCK TARPIT"));
         assert!(s.contains("2000 lines for release"));
         assert!(s.contains("NEXT PIECE"));
         assert!(s.contains("ACCESS DENIED"));

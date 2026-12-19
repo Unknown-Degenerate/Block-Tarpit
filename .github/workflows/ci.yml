@@ -16,12 +16,14 @@ jobs:
       - run: python3 tests/test_match_db.py
       - run: python3 tests/test_garbage_formations.py
       - run: python3 tests/test_rotation.py
+      - run: python3 tests/test_counter_schema.py
       - run: cargo build --release
       - run: python3 tests/test_live_keypress.py
+      - run: python3 tests/test_counter_multiplayer.py
   container:
     strategy:
       matrix:
-        game: [block-tarpit, rogue-access]
+        game: [block-tarpit, rogue-access, the-counter]
     env:
       TARPIT_CPU_LIMIT: "0.50"
     runs-on: ubuntu-latest
@@ -38,18 +40,25 @@ jobs:
             sleep 1
           done
           printf 'q\n' | timeout 15 ssh -T -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PreferredAuthentications=none -o BatchMode=yes visitor@127.0.0.1 'echo REAL_SHELL_MARKER' > result.txt
-          grep -F 'Interactive verification required' result.txt
           grep -F 'ACCESS DENIED' result.txt
           if grep -F 'REAL_SHELL_MARKER' result.txt; then exit 1; fi
           if [ "${{ matrix.game }}" = block-tarpit ]; then
+            grep -Fx 'ACCESS VERIFICATION' result.txt
+            if grep -Ei 'fail2play|block[- ]tarpit|duel verification' result.txt; then exit 1; fi
             docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 'SELECT COUNT(*) FROM high_score;' | grep -E '^[1-9][0-9]*$'
-          else
+          elif [ "${{ matrix.game }}" = rogue-access ]; then
+            grep -F 'Interactive verification required' result.txt
             grep -F 'ROGUE ACCESS' result.txt
             docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='rogue-access';" | grep -E '^[1-9][0-9]*$'
+          else
+            grep -F 'THE COUNTER | SHARED ROOM' result.txt
+            docker compose exec -T fail2play sqlite3 /data/highscores.sqlite3 "SELECT COUNT(*) FROM game_high_score WHERE game_id='the-counter';" | grep -E '^[1-9][0-9]*$'
           fi
       - run: python3 tests/test_live_keypress.py --ssh "${{ matrix.game }}"
       - if: matrix.game == 'block-tarpit'
         run: python3 tests/test_duel_ssh.py
+      - if: matrix.game == 'the-counter'
+        run: python3 tests/test_counter_multiplayer.py --ssh
       - if: matrix.game == 'rogue-access'
         name: Verify turn-based input and a clean exit
         run: |

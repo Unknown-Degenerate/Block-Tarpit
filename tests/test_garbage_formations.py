@@ -25,6 +25,18 @@ class FormationsTest(unittest.TestCase):
                 self.assertIn("0", row)
                 self.assertIn("1", row)
 
+    def test_hidden_buffer_geometry_and_visible_render_are_separate(self):
+        self.assertIn("const VISIBLE_HEIGHT: usize = 16;",GAME)
+        self.assertIn("const VANISH_ROWS: usize = 4;",GAME)
+        self.assertIn("const HEIGHT: usize = VISIBLE_HEIGHT + VANISH_ROWS;",GAME)
+        self.assertIn("for y in 0..VISIBLE_HEIGHT {",GAME)
+        self.assertIn("let board_y = VANISH_ROWS + y;",GAME)
+        self.assertIn("self.cell_at(x,board_y)",GAME)
+        self.assertIn("duel.snapshot.board.get(board_y*WIDTH+x)",GAME)
+        self.assertIn("Vec::with_capacity(WIDTH*HEIGHT)",GAME)
+        self.assertIn("board BLOB NOT NULL CHECK(length(board) = 200)",
+                      (ROOT/"match_schema.sql").read_text())
+
     def test_documentation_matches_all_masks(self):
         expected=["\n".join(r.translate(str.maketrans("01",".#")) for r in f)
                   for f in masks()]

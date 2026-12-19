@@ -1,9 +1,44 @@
 # Block-Tarpit
 
-An original falling-block terminal game in Fail2Play. Play on a 10 × 16
-well with the seven tetrominoes, next-piece preview, piece statistics, score,
+An original falling-block terminal game in Fail2Play. Play on a 10 × 20
+well (16 visible rows plus four hidden rows) with the seven tetrominoes, next-piece preview, piece statistics, score,
 and line counter. The fictional challenge is **2000 lines for release**.
 Completion closes the decoy session; it never grants a host shell.
+
+## Playfield and vanish zone
+
+The four topmost rows are a hidden buffer. The engine retains all 200
+cells, but displays only the bottom 160 in both local and rival wells.
+
+```text
+            10 columns
+         +----------+
+Hidden   |..........|  row 0
+(4 rows) |..........|  row 1
+         |..........|  row 2
+         |..........|  row 3
+         +----------+  visible ceiling
+Visible  |          |  row 4
+(16 rows)|   ...    |
+         |          |  row 19
+         +----------+
+```
+
+Internal indices run from zero at the top to 19 at the bottom. New pieces
+appear with their lowest cells on row 4. Their upper cells may remain hidden
+until gravity brings them into view. Hidden cells participate in collision,
+row clearing, upward garbage shifts and the settled-row count used for
+formation 10. A partial lock in the buffer retains the blocks; clearing
+lower rows can bring them back into view. A blocked spawn, a lock entirely
+inside the buffer, or garbage overflow past row 0 ends the game. The hidden
+rows are not discarded or shown in the opponent's terminal view.
+
+For background on the general concept, see
+[TetrisWiki — Playfield](https://tetris.wiki/Playfield#Vanish_zone).
+
+The first and every subsequent frame begins with `ACCESS VERIFICATION`
+in solo play, during the challenger introduction, and during duels.
+The opening screen and recurring header do not display the project or game name.
 
 ## Controls
 
@@ -28,14 +63,19 @@ From the Fail2Play repository root:
 cargo run --release -- --game block-tarpit
 ```
 
-Connect to the isolated SSH service when Block-Tarpit is the daily game:
+The v0.7.4 preview temporarily pins `rotation.conf` to Block-Tarpit
+for testing. Rebuild/recreate the isolated SSH service and verify the active
+title before connecting:
 
 ```sh
 ./start.sh
+docker compose exec -T fail2play /usr/local/bin/fail2play --today
 ssh -tt -p 2222 visitor@127.0.0.1
 ```
 
-Open a second independent SSH terminal to test a duel. An operator can
+Open a second independent SSH terminal to test a duel. To return to daily
+rotation, uncomment `rogue-access` in `rotation.conf` and rebuild using
+`./start.sh`. An operator can
 test the standalone game directly in a running container regardless of the
 daily schedule:
 
@@ -197,24 +237,30 @@ per game; operators can view them using `./highscores.sh block-tarpit`
 from the repository root. See the [project README](../../../README.md#high-scores)
 for retention, privacy and migration details.
 
-### Upgrade from v0.7.2
+### Upgrade from v0.7.3
 
 Rebuild/recreate the container using `./start.sh`. The ephemeral match
-registry under /run now stores 160-cell snapshots rather than 144-cell
+registry under /run now stores 200-cell snapshots rather than 160-cell
 snapshots. Existing sessions end during recreation. Keep the high-score
 volume: do not use `docker compose down -v`. If using a custom local
 match database, use a fresh database path with the new build. Historic
-scores remain available, but the wider well changes gameplay difficulty.
+scores remain available, but the hidden buffer changes gameplay difficulty.
 
-## Validation status — v0.7.3 preview
+## Validation status — v0.7.4 preview
 
-- [x] Offline mask geometry, documentation, shapes and 160-cell matchmaking
+- [ ] Run the new header regression in both ANSI and plain-text modes, including
+  the challenger introduction, active duels, and the return to solo play.
+
+- [x] Offline mask geometry, documentation, shapes and 200-cell matchmaking
   SQL checks.
 - [x] v0.7.2 Rust compilation, unit tests and live SSH keypresses passed
   (operator report, 2026-12-18).
-- [ ] Rebuild v0.7.3 and run Rust tests for the new well, per-duel cadence,
-  nonrepeating formations, eligibility and snapshot geometry.
-- [ ] Repeat the live SSH keypress tests with the wider well.
+- [x] v0.7.3 Rust unit tests passed (operator report, 2026-12-18).
+- [ ] Rebuild v0.7.4 and run Rust tests for the 20 stored rows, partial
+  hidden locks, buffer overflow, spawn, collision, reveal on line clear,
+  200-cell snapshots and both 16-row displays.
+- [ ] Verify the pinned Block-Tarpit schedule and repeat live SSH keypress
+  tests with the new buffer.
 - [ ] Run the compiled direct-terminal PTY regression; its result was not
   separately reported.
 - [ ] Test live matchmaking with two, three and four SSH sessions.
@@ -238,5 +284,5 @@ python3 tests/test_live_keypress.py --ssh block-tarpit
 python3 tests/test_duel_ssh.py
 ```
 
-The earlier v0.7.2 passes are operator-reported; v0.7.3 Rust and live
-multiplayer/SSH validation remains pending.
+The earlier v0.7.2 and v0.7.3 Rust passes are operator-reported. New
+v0.7.4 Rust, live multiplayer and SSH validation remains pending.

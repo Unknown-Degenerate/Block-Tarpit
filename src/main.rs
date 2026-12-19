@@ -29,6 +29,8 @@ fn main() -> io::Result<()> {
         _=>return Err(io::Error::new(io::ErrorKind::InvalidInput,"usage: fail2play [--today | --game ID]")),
     };
     // No re-selection within a live session, even across midnight.
-    println!("Fail2Play: today's game is {}", game.id());
+    if game != games::GameId::BlockTarpit {
+        println!("Fail2Play: today's game is {}", game.id());
+    }
     games::launch(game)
 }

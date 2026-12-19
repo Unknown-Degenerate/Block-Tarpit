@@ -41,7 +41,7 @@ attacks, or forced persistence. Use only on an authorized network.
 
 | Order | Game | Dedicated branch | Design/source |
 | --- | --- | --- | --- |
-| 0 | Block-Tarpit | games/block-tarpit | Existing original 10×16 falling-block puzzle + duels |
+| 0 | Block-Tarpit | games/block-tarpit | Existing original 10×20 stored / 16 visible falling-block puzzle + duels |
 | 1 | Rogue Access | games/rogue-access | Original procedural dungeon engine; no imported source |
 | 2 | The Counter | games/the-counter | Original shared crate-pushing room, original levels |
 | 3 | The Depths | games/the-depths | Original compact shared roguelike with an independent engine |
@@ -91,15 +91,30 @@ game binaries or assets are shipped.
   rows. The recipient excludes its previous special layout and enforces
   the one-or-two-occupied-rows rule for formation 10.
 - Run the new Rust regressions and repeat the live SSH validation before
-  merging; the previous operator-reported passes apply to v0.7.2.
+  merging; v0.7.3 Rust unit tests have since been reported passing by the
+  operator. Live tests remain pending for that version.
 
-## Milestone 2 — The Counter
+## Milestone 1b — Vanish zone (v0.7.4 preview)
 
-The attached design describes an original persistent shared crate-pushing
-puzzle. A room can be left partly solved or partly rearranged by previous
-players. Implement these features on `games/the-counter`:
+- Use a 20-row internal board with four hidden rows and 16 visible rows.
+  Render only the bottom 16 rows in both wells; preserve hidden blocks for
+  collisions, garbage and row clearing. Expand transient snapshots to 200
+  cells, leaving scores untouched.
+- Temporarily pin the schedule to Block-Tarpit for its live playtest.
+  Restore the two registered titles after the playtest.
+- Repeat Rust, direct-terminal PTY and live SSH release gates.
 
-- A single original room, shared among its active players. Players can push
+- Keep the Block-Tarpit session title consistent as `ACCESS VERIFICATION`
+  in solo and multiplayer frames. Validate the startup transcript and
+  solo/duel transitions without changing game or authentication mechanics.
+
+## Milestone 2 — The Counter (v0.9.0 preview)
+
+An original persistent shared crate-pushing puzzle. A level can be left partly
+solved or partly rearranged by previous players. Implemented on
+`games/the-counter`, pending compilation and live release validation:
+
+- One active level shared among its players. Players can push
   crates and cooperate; legal moves can also undo earlier progress.
 - Server validates each move against the current board revision, in one
   transaction. Never accept client-supplied board state.
@@ -107,8 +122,17 @@ players. Implement these features on `games/the-counter`:
   a bounded reset history; use a short cooldown to prevent reset spam.
 - Readable ANSI and plain-text frames, clear objective, visible player IDs,
   independent controls, a quit option, and practical disconnect handling.
-- Test concurrent pushes, occupancy conflicts, resets, solved boards and
-  bounded persistence. Original maps only; do not copy existing puzzle levels.
+- The 254 independently generated original layouts include the introductory
+  room, three showcase puzzles and 250 further levels. The eight-player
+  cap, 30-second leases, 45-second reset cooldown and 16-event log remain.
+  A transactional v1 migration preserves room progress and ID allocation.
+- All intermediate completions advance participants in one transaction; the
+  final level closes sessions and restarts the campaign on the next login.
+- Offline SQL migration and all 254 complete legal solution checks passed. Rust concurrency and
+  four-session direct/SSH tests are implemented but unexecuted here.
+  See [The Counter README](../src/games/the_counter/README.md).
+- Keep the configured rotation unchanged and do not start The Depths until
+  the Counter adapter passes its release gates.
 
 ## Milestone 3 — The Depths
 
@@ -166,6 +190,6 @@ Build an original shared roguelike on `games/the-depths`:
 The eventual roster rotates every UTC day in its configured list order,
 not necessarily a fixed week. With eleven merged games the cycle is eleven
 days. Schedule changes are intentionally explicit builds, not live
-downloads. Stable main retains the one-game cycle until the v0.7.3 preview passes its
-release gates. The preview enables Block-Tarpit and Rogue Access on alternating
-UTC dates.
+downloads. Stable main retains the one-game cycle until the v0.7.4 preview passes its
+release gates. The preview is temporarily pinned to Block-Tarpit for
+testing; the ordinary two-title schedule alternates UTC dates.

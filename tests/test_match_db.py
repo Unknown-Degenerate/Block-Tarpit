@@ -23,14 +23,14 @@ class MatchSqlTest(unittest.TestCase):
         self.db.executescript((ROOT/"match_schema.sql").read_text())
         for i in range(4):
             self.db.execute("INSERT INTO match_player(heartbeat_ms,board,score,lines) VALUES(?,?,?,?)",
-                            (1000,bytes(160),0,0))
+                            (1000,bytes(200),0,0))
 
     def test_snapshot_width_matches_new_well(self):
-        for size in (144,159,161):
+        for size in (144,160,199,201):
             with self.assertRaises(sqlite3.IntegrityError):
                 self.db.execute("INSERT INTO match_player(heartbeat_ms,board,score,lines) VALUES(?,?,?,?)",
                                 (1000,bytes(size),0,0))
-        self.assertEqual(self.db.execute("SELECT DISTINCT length(board) FROM match_player").fetchall(),[(160,)])
+        self.assertEqual(self.db.execute("SELECT DISTINCT length(board) FROM match_player").fetchall(),[(200,)])
 
     def test_pair_and_garbage_isolated(self):
         self.db.execute(PAIR,(1,2,3000))
