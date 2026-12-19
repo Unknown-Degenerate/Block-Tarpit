@@ -1,4 +1,10 @@
-# Block Tarpit
+# Block Tarpit — historical v0.5.0 snapshot
+
+**Archived code branch.** This intentionally preserves the original
+9 × 16 v0.5.0 implementation; it is not the current Block-Tarpit game.
+For the 10 × 20 well, multiplayer, local bots, superhuman-play protection
+and quad-triggered cascades, see the active
+[games/block-tarpit branch](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/block-tarpit).
 
 An isolated SSH honeypot for an original terminal falling-block puzzle.
 A decoy banner presents the puzzle as an interactive shell-access challenge.
