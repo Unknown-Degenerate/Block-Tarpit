@@ -6,6 +6,26 @@ Rogue Access, an original procedural dungeon game.
 A decoy banner presents the puzzle as an interactive shell-access challenge.
 No performance, password, session argument, or command can grant shell access.
 
+## Development catalogue
+
+Main is the historical integrated v0.7.0 dispatcher; development previews
+have their own branches and are not implied to be installed on main.
+
+| Game | Development branch | Preview feature |
+|---|---|---|
+| Block-Tarpit | [games/block-tarpit](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/block-tarpit) | Duels, bots, superhuman-play protection, exact-height cascade specials |
+| Rogue Access | [games/rogue-access](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/rogue-access) | Tactical procedural dungeon |
+| The Counter | [games/the-counter](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/the-counter) | Persistent cooperative crates |
+| The Depths | [games/the-depths](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/the-depths) | Shared roguelike, inventory and pets |
+| NetHack | [games/nethack](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/nethack) | Isolated upstream terminal adapter |
+| Packet Paddle | [games/packet-paddle](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/packet-paddle) | Solo and multiplayer paddle arena |
+| Brute Force Bricks | [games/brute-force-bricks](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/brute-force-bricks) | Brick-breaking arcade |
+| Packet Crossing | [games/packet-crossing](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/packet-crossing) | 36 traffic/water crossings |
+| Port Invaders | [games/port-invaders](https://github.com/Unknown-Degenerate/Fail2Play/tree/games/port-invaders) | 18-wave formation shooter, destructible shields and laser recharge |
+
+Brogue CE and Angband are planned. Merge individual games into main only
+after their release checks pass.
+
 ## Low CPU usage
 
 Benchmarks of v0.14.0 on a 22-logical-CPU host with 32 simultaneous bots per game:
