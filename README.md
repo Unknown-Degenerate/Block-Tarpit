@@ -1,6 +1,6 @@
 # Fail2Play — Block-Tarpit
 
-**v0.13.3 preview · Block-Tarpit defensive opponents**
+**v0.13.4 preview · Block-Tarpit defensive opponents**
 
 An original falling-block terminal game on an isolated SSH honeypot.
 The 10-column, 20-row well displays its bottom 16 rows, retaining the four
@@ -18,13 +18,14 @@ target/release/fail2play --game block-tarpit
 | Key | Action |
 | --- | --- |
 | A / D | Move |
-| W | Rotate |
+| W | Rotate clockwise |
+| Z | Rotate counterclockwise |
 | S | Soft drop |
 | X | Hard drop |
 | Q / Ctrl-C | Quit |
 
 The game supports automatic two-player duels, in-game ADH-D-DoS garbage,
-special formations every fourth quad, and double scoring during a duel.
+special formations every fourth exact quad, and double scoring during a duel.
 Superhuman-play protection can summon progressively stronger local bot
 opponents, culminating in a master challenge. Human duels are not
 interrupted. These are gameplay mechanics, never an authentication
@@ -36,6 +37,8 @@ Clearing at least four rows activates recursive gravity. Supported
 fragments retain their original piece connections; unsupported fragments
 fall and can clear additional rows. All chain rows count toward score and
 the release challenge. One-to-three-line clears behave as before.
+Any five-or-more-row clear always sends an exact-height special formation;
+only exact four-row clears advance the four-quad cycle.
 
 ## Watch bot battles
 
@@ -45,6 +48,14 @@ FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game b
 ```
 
 Available styles: steady, hunter and seer. Ctrl-C stops the local exhibition.
+
+To let the master pilot play privately through the live detector:
+
+```sh
+FAIL2PLAY_MASTER_TEST=1 target/release/fail2play --game block-tarpit
+```
+
+This operator test does not join matchmaking or write scores.
 
 ## Deployment
 

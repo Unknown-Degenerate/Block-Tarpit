@@ -148,9 +148,11 @@ impl Game {
         p.y += dy;
         if self.fits(&p) { self.active = p; true } else { false }
     }
-    fn rotate(&mut self) {
+    fn rotate(&mut self) { self.rotate_direction(true); }
+    fn rotate_ccw(&mut self) { self.rotate_direction(false); }
+    fn rotate_direction(&mut self, clockwise:bool) {
         let mut p = self.active.clone();
-        p.cells = p.cells.iter().map(|&(x,y)| (-y,x)).collect();
+        p.cells = p.cells.iter().map(|&(x,y)| if clockwise {(-y,x)} else {(y,-x)}).collect();
         let min_x = p.cells.iter().map(|c| c.0).min().unwrap_or(0);
         let min_y = p.cells.iter().map(|c| c.1).min().unwrap_or(0);
         for c in &mut p.cells { c.0 -= min_x; c.1 -= min_y; }
@@ -252,6 +254,17 @@ impl Game {
                 self.insert_garbage_mask(mask);
             }
         }
+        for rows in attack.cascade_sizes() {
+            if self.dead {return;}
+            let occupied=self.occupied_rows();
+            let entropy=self.garbage_random();
+            let index=garbage::select_sized(occupied,self.last_formation,entropy,rows);
+            self.last_formation=Some(index);
+            for mask in garbage::sized_formation(index,rows) {
+                if self.dead {return;}
+                self.insert_garbage_mask(mask);
+            }
+        }
     }
     fn attacks(&mut self, cleared:u32)->Attack {
         if !self.versus { return Attack::default(); }
@@ -341,7 +354,7 @@ impl Game {
         write!(out, "+{}+   +{}+", "-".repeat(WIDTH*2), "-".repeat(SIDEBAR_WIDTH))?;
         if rival.is_some() { write!(out,"   +{}+", "-".repeat(WIDTH*2))?; }
         writeln!(out)?;
-        write!(out, "A/D MOVE   W ROTATE   S STEP   X DROP")?;
+        write!(out, "A/D MOVE   W CW   Z CCW   S STEP   X DROP")?;
         if !interactive {writeln!(out)?;}
         out.flush()
     }
@@ -401,14 +414,22 @@ fn checkpoint(recorder: Option<&ScoreRecorder>, game: &Game, start: Instant) {
 
 fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
        recorder: Option<&ScoreRecorder>, interactive: bool) -> io::Result<()> {
-    let start = Instant::now();
-    let mut game = Game::new(seed);
-    let match_path=std::env::var_os("TARPIT_MATCH_DB").map(PathBuf::from);
+    run_controlled(out,input,seed,recorder,interactive,
+        std::env::var_os("TARPIT_MATCH_DB").map(PathBuf::from),false)
+}
+fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,seed:u64,
+    recorder:Option<&ScoreRecorder>,interactive:bool,match_path:Option<PathBuf>,
+    auto_master:bool)->io::Result<()> {
+    let start=Instant::now();
+    let mut game=Game::new(seed);
     let mut link=match_path.as_ref().and_then(|p|MatchClient::connect(p,&game.snapshot()).ok());
     let mut bot:Option<Bot>=None;
     let mut defense=Defense::new();
     let mut last_loop=start;
     let mut last_bot_pause=false;
+    let mut auto_keys=std::collections::VecDeque::new();
+    let mut auto_piece=u64::MAX;
+    let mut next_auto=start;
     let mut rival:Option<Rival>=None;
     let mut outbound=Attack::default();
     let mut next_poll=start;
@@ -503,7 +524,9 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
                     outbound=Attack::default();
                     if !game.dead {
                         if let Some(cleared)=b.step(elapsed){
-                            game.add_garbage(b.game.attacks(cleared));dirty=true;
+                            let attack=b.game.attacks(cleared);
+                            if !attack.is_empty(){auto_keys.clear();}
+                            game.add_garbage(attack);dirty=true;
                         }
                     }
                 }
@@ -532,12 +555,29 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
             wake=wake.min(now+Duration::from_millis(250));
             if dirty { wake = wake.min(next_render); }
             let wait = wake.saturating_duration_since(Instant::now());
-            match input.recv_timeout(wait) {
+            let key=if auto_master {
+                if paused {auto_keys.clear();next_auto=now+INPUT_INTERVAL;}
+                let deadline=if paused{wake}else{wake.min(next_auto)};
+                match input.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                    Ok(b'q'|b'Q'|3)=>Ok(b'q'),
+                    Ok(_)=>Err(RecvTimeoutError::Timeout),
+                    Err(RecvTimeoutError::Timeout) if !paused&&Instant::now()>=next_auto=>{
+                        if auto_piece!=game.placed||auto_keys.is_empty(){
+                            auto_piece=game.placed;auto_keys=defense::plan_keys(&game,true);
+                        }
+                        next_auto=Instant::now()+INPUT_INTERVAL;
+                        Ok(auto_keys.pop_front().unwrap_or(b'x'))
+                    }
+                    Err(e)=>Err(e),
+                }
+            }else{input.recv_timeout(wait)};
+            match key {
                 Ok(b'q' | b'Q' | 3) => return Ok(End::Quit),
                 Ok(_) if paused => {}
                 Ok(b'a' | b'A') => { game.shift(-1,0); dirty = true; }
                 Ok(b'd' | b'D') => { game.shift(1,0); dirty = true; }
                 Ok(b'w' | b'W') => { game.rotate(); dirty = true; }
+                Ok(b'z' | b'Z') => { game.rotate_ccw(); dirty = true; }
                 Ok(b's' | b'S') => {
                     let cleared=game.step();
                     outbound.accumulate(game.attacks(cleared));
@@ -567,6 +607,14 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
     out.flush()
 }
 pub fn launch() -> io::Result<()> {
+    // Local, private test only: no matchmaking or score writes. Uses the
+    // ordinary real-time input path and detector rather than forcing a warning.
+    if std::env::var("FAIL2PLAY_MASTER_TEST").ok().as_deref()==Some("1")
+        && std::env::var_os("SSH_CONNECTION").is_none()
+        && std::env::var_os("SSH_TTY").is_none() {
+        return crate::terminal::run_with_io(|out,input,interactive|
+            run_controlled(out,input,17,None,interactive,None,true));
+    }
     // Developer tool: FAIL2PLAY_BOT_DUEL="seer hunter" watches two bots play.
     // SSH clients cannot set environment variables (see sshd_config), so this
     // is reachable only from a local shell or `docker compose exec -e`.
@@ -583,6 +631,32 @@ pub fn launch() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn counterclockwise_rotation_is_inverse_and_respects_walls() {
+        for kind in 0..7 {
+            let mut g=Game::new(13);
+            g.active=Piece{x:3,y:5,kind,cells:SHAPES[kind].to_vec()};
+            let mut expect=g.active.cells.clone();expect.sort_unstable();
+            g.rotate_ccw();g.rotate();
+            let mut actual=g.active.cells.clone();actual.sort_unstable();
+            assert_eq!(actual,expect);
+            while g.shift(-1,0){}
+            g.rotate_ccw();assert!(g.fits(&g.active));
+        }
+    }
+    #[test]
+    fn cascades_deliver_exact_mask_height_without_ordinary_rows() {
+        for rows in 5..=12 {
+            let mut g=Game::new(23);
+            g.add_garbage(Attack::cascade(rows));
+            assert_eq!(g.occupied_rows(),rows as usize);
+            let index=g.last_formation.unwrap();
+            for (y,mask) in garbage::sized_formation(index,rows).enumerate(){
+                let actual=g.board[HEIGHT-rows as usize+y].iter().fold(0u16,|n,&v|(n<<1)|u16::from(v!=0));
+                assert_eq!(actual,mask);
+            }
+        }
+    }
     #[test]
     fn defensive_notice_is_centered_and_header_never_exposes_game_name() {
         let game=Game::new(7);
@@ -676,7 +750,7 @@ mod tests {
             let mut g=Game::new(17);
             for y in HEIGHT-occupied..HEIGHT { g.board[y][0]=1; }
             g.garbage_state=seed;
-            g.add_garbage(Attack { lines:0, patterns:1 });
+            g.add_garbage(Attack { lines:0, patterns:1 , ..Attack::default() });
             assert!(!g.dead);
             let added=g.occupied_rows()-occupied;
             if occupied==1 || occupied==2 {
@@ -695,7 +769,7 @@ mod tests {
             g.board=[[0;WIDTH];HEIGHT];
             g.spawn();
             g.garbage_state=1;
-            g.add_garbage(Attack { lines:0, patterns:1 });
+            g.add_garbage(Attack { lines:0, patterns:1 , ..Attack::default() });
             assert_ne!(g.last_formation,previous);
             assert!(g.last_formation.is_some_and(|index| index < 9));
             assert!(!g.dead);
@@ -706,9 +780,9 @@ mod tests {
         let mut g=Game::new(7);
         for _ in 0..4 { assert_eq!(g.attacks(4),Attack::default()); }
         g.versus=true;
-        for _ in 0..3 { assert_eq!(g.attacks(4),Attack { lines:3,patterns:0 }); }
+        for _ in 0..3 { assert_eq!(g.attacks(4),Attack { lines:3, patterns:0 , ..Attack::default() }); }
         g.reset_attack_cycle();
-        assert_eq!(g.attacks(4),Attack { lines:3,patterns:0 });
+        assert_eq!(g.attacks(4),Attack { lines:3, patterns:0 , ..Attack::default() });
     }
     #[test]
     fn actual_four_line_clears_drive_the_cycle() {
@@ -725,9 +799,9 @@ mod tests {
             assert_eq!(cleared,4);
             assert_eq!(g.occupied_rows(),0);
             assert_eq!(g.attacks(cleared),if number % 4 == 0 {
-                Attack { lines:0, patterns:1 }
+                Attack { lines:0, patterns:1 , ..Attack::default() }
             } else {
-                Attack { lines:3, patterns:0 }
+                Attack { lines:3, patterns:0 , ..Attack::default() }
             });
             assert_eq!(g.rows,number*4);
         }
@@ -848,10 +922,10 @@ mod tests {
         assert_eq!(g.attacks(4),Attack::default());
         g.versus=true;
         assert_eq!(g.attacks(1),Attack::default());
-        assert_eq!(g.attacks(2),Attack { lines:1,patterns:0 });
-        assert_eq!(g.attacks(3),Attack { lines:2,patterns:0 });
-        for _ in 0..3 { assert_eq!(g.attacks(4),Attack { lines:3,patterns:0 }); }
-        assert_eq!(g.attacks(4),Attack { lines:0,patterns:1 });
+        assert_eq!(g.attacks(2),Attack { lines:1, patterns:0 , ..Attack::default() });
+        assert_eq!(g.attacks(3),Attack { lines:2, patterns:0 , ..Attack::default() });
+        for _ in 0..3 { assert_eq!(g.attacks(4),Attack { lines:3, patterns:0 , ..Attack::default() }); }
+        assert_eq!(g.attacks(4),Attack { lines:0, patterns:1 , ..Attack::default() });
         g.board[HEIGHT-1]=[1;WIDTH];
         g.clear_rows();
         assert_eq!(g.score(),solo+200);
@@ -891,7 +965,7 @@ mod tests {
     fn adhd_dos_label_is_gameplay_only() {
         let mut g=Game::new(7);
         let rival=Rival { id:2,snapshot:g.snapshot(),pause_ms:0 };
-        g.add_garbage(Attack { lines:1, patterns:0 });
+        g.add_garbage(Attack { lines:1, patterns:0 , ..Attack::default() });
         let mut out=Vec::new();
         g.render(&mut out,0,false,Some(&rival)).unwrap();
         let text=String::from_utf8(out).unwrap();

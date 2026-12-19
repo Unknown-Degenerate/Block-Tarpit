@@ -225,6 +225,14 @@ Additional rows score normally, and the chain sends one qualifying attack
 without changing the ten special formation rules. Human and bot duels
 share the same simulation. Live SSH cascade balance remains pending.
 
+## Block-Tarpit v0.13.4 — cascade attacks and master test
+
+Only exact quads advance the four-quad cycle. Clears of five or more
+rows always send an exact-height special. Updated bot placement plans,
+counterclockwise rotation, and a private real-time master pilot to
+exercise the detector without forced warnings. Human balance and live SSH
+testing remain pending.
+
 ## Next milestones
 
 - `games/packet-crossing` (next),
