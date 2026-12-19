@@ -336,7 +336,7 @@ pub fn run_duel(
     let (mut ca, mut cb) = (Clock { t: 0, next: tick }, Clock { t: 0, next: tick });
     let mut quads = [0u64; 2];
     loop {
-        if a.dead || b.dead || a.goal_reached() || b.goal_reached() {
+        if a.dead || b.dead {
             break;
         }
         if a.placed >= max_pieces && b.placed >= max_pieces {
@@ -429,7 +429,7 @@ mod tests {
         let mut g = Game::new(seed);
         let mut bot = Bot::new(style);
         let mut quads = 0;
-        while !g.dead && g.placed < max_pieces && !g.goal_reached() {
+        while !g.dead && g.placed < max_pieces {
             let (_, c) = bot.act(&mut g);
             if c == 4 {
                 quads += 1;

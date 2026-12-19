@@ -15,7 +15,7 @@ selector=selectors.DefaultSelector()
 data={}
 # Both modes share the title. A solo frame has the board border immediately
 # after the release/elapsed line, unlike a duel or challenger-intro frame.
-SOLO_FRAME=re.compile(rb"(?m)^ACCESS VERIFICATION\r?\n2000 lines for release \| ELAPSED +\d+s\r?\n\+")
+SOLO_FRAME=re.compile(rb"(?m)^ACCESS VERIFICATION\r?\n2000 rows for release \| ELAPSED +\d+s\r?\n\+")
 
 def connect():
     p=subprocess.Popen(OPTIONS,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)

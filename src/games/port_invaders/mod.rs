@@ -5,11 +5,14 @@ use model::{Action,Event,Game,Phase,WIDTH,HEIGHT,WAVES,FRAME_MS};
 use std::{io::{self,Write},sync::mpsc::{Receiver,RecvTimeoutError},time::{Duration,Instant}};
 const SESSION_LIMIT:Duration=Duration::from_secs(30*60);
 const INPUT_BUDGET:usize=64;
+// A normal SSH PTY sends repeat bytes, not a physical key-up event.
+// Keep fire requested between repeats, then expire promptly after silence.
+const SPACE_HOLD_GRACE:Duration=Duration::from_millis(250);
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum Key { Move(i8), Fire, Pulse, Quit, Ignore }
+enum Key { Move(i8), Space, Fire, Pulse, Quit, Ignore }
 #[derive(Default)]
-struct Keys { escape:u8, parameters:u8 }
+struct Keys { escape:u8, parameters:u8, fire_until:Option<Instant> }
 impl Keys {
     fn feed(&mut self,b:u8)->Key {
         if matches!(b,b'q'|b'Q'|3){self.escape=0;return Key::Quit;}
@@ -27,23 +30,35 @@ impl Keys {
         }
         match b.to_ascii_lowercase() {
             b'a'|b'h'|b'4'=>Key::Move(-1),b'd'|b'l'|b'6'=>Key::Move(1),
-            b' '|b'f'|b'w'|b'8'=>Key::Fire,b'e'=>Key::Pulse,_=>Key::Ignore,
+            b' '=>Key::Space,b'f'|b'w'|b'8'=>Key::Fire,b'e'=>Key::Pulse,_=>Key::Ignore,
         }
+    }
+    fn repeat_space(&mut self,now:Instant){
+        self.fire_until=Some(now+SPACE_HOLD_GRACE);
+    }
+    fn held_at(&self,now:Instant)->bool{
+        self.fire_until.is_some_and(|until|now<until)
+    }
+    fn finish(&self,mut action:Action,now:Instant)->Action{
+        action.fire|=self.held_at(now);
+        action
     }
 }
 fn collect(input:&Receiver<u8>,keys:&mut Keys,until:Instant)->Result<Action,Outcome>{
     let mut a=Action::default();
     for _ in 0..INPUT_BUDGET {
-        let now=Instant::now();if now>=until{return Ok(a);}
+        let now=Instant::now();if now>=until{return Ok(keys.finish(a,now));}
         match input.recv_timeout(until.saturating_duration_since(now)){
             Ok(b)=>match keys.feed(b){
-                Key::Move(d)=>a.direction=d,Key::Fire=>a.fire=true,Key::Pulse=>a.pulse=true,
+                Key::Move(d)=>a.direction=d,
+                Key::Space=>{keys.repeat_space(Instant::now());a.fire=true;},
+                Key::Fire=>a.fire=true,Key::Pulse=>a.pulse=true,
                 Key::Quit=>return Err(Outcome::Quit),Key::Ignore=>{},
             },
-            Err(RecvTimeoutError::Timeout)=>return Ok(a),Err(RecvTimeoutError::Disconnected)=>return Err(Outcome::Disconnect),
+            Err(RecvTimeoutError::Timeout)=>return Ok(keys.finish(a,Instant::now())),Err(RecvTimeoutError::Disconnected)=>return Err(Outcome::Disconnect),
         }
     }
-    std::thread::sleep(until.saturating_duration_since(Instant::now()));Ok(a)
+    std::thread::sleep(until.saturating_duration_since(Instant::now()));Ok(keys.finish(a,Instant::now()))
 }
 
 // Original two-character terminal sprites. Every sprite occupies exactly
@@ -80,7 +95,7 @@ fn draw(out:&mut impl Write,g:&Game,interactive:bool,notice:&str)->io::Result<()
     }
     writeln!(out,"+{}+","-".repeat(WIDTH as usize*2))?;
     writeln!(out,"/\\ YOU <> SCOUT [] ARMOR {{}} RELAY () CORE ## SHIELD | ! SHOTS")?;
-    writeln!(out,"A/D MOVE  SPACE/F FIRE  E PULSE  Q QUIT")?;
+    writeln!(out,"A/D MOVE  HOLD SPACE AUTO-FIRE  F FIRE  E PULSE  Q QUIT")?;
     writeln!(out,"{notice}")?;
     out.flush()
 }
@@ -139,11 +154,32 @@ mod tests{
         let mut k=Keys::default();
         assert_eq!(k.feed(b'a'),Key::Move(-1));assert_eq!(k.feed(b'6'),Key::Move(1));
         for &b in b"\x1b[1;5D".iter().take(5){assert_eq!(k.feed(b),Key::Ignore);}
-        assert_eq!(k.feed(b'D'),Key::Move(-1));assert_eq!(k.feed(b' '),Key::Fire);
+        assert_eq!(k.feed(b'D'),Key::Move(-1));assert_eq!(k.feed(b' '),Key::Space);
         assert_eq!(k.feed(b'e'),Key::Pulse);assert_eq!(k.feed(b'\r'),Key::Ignore);assert_eq!(k.feed(3),Key::Quit);
         let(tx,rx)=std::sync::mpsc::channel();
         for _ in 0..100{tx.send(b'd').unwrap();}let action=collect(&rx,&mut Keys::default(),Instant::now()+Duration::from_millis(10));
         assert!(matches!(action,Ok(Action{direction:1,fire:false,pulse:false})));
+    }
+    #[test]fn hold_space_bridges_repeats_but_expires_and_keeps_cooldown(){
+        let start=Instant::now();
+        let mut keys=Keys::default();
+        let mut g=Game::new(5);
+        let mut last_fired=0;
+        let mut fire_ticks=Vec::new();
+        for tick in 0..36 {
+            // Simulate only one repeated space every 200 ms, including
+            // empty input frames. Stop providing repeats after two seconds.
+            let now=start+Duration::from_millis(tick*FRAME_MS);
+            if tick<20&&tick%2==0 {keys.repeat_space(now);}
+            let a=keys.finish(Action::default(),now);
+            if tick>=21 {assert!(!a.fire);}
+            g.step(a);
+            if g.fired!=last_fired {fire_ticks.push(tick);last_fired=g.fired;}
+        }
+        assert!(fire_ticks.len()>=3,"{fire_ticks:?}");
+        assert!(fire_ticks.windows(2).all(|p|p[1]-p[0]>=6));
+        assert!(fire_ticks.iter().all(|&t|t<21));
+        assert!(!keys.held_at(start+Duration::from_secs(3)));
     }
     #[test]fn terminal_frame_fits(){
         let mut b=Vec::new();draw(&mut b,&Game::new(1),false,"Ready").unwrap();

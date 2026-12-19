@@ -274,6 +274,16 @@ human-duel precedence and defensive bots remain.
 - 156 Rust tests passed, eight automated Port Invaders campaigns completed.
   Docker SSH validation and human difficulty tuning remain outstanding.
 
+### v0.16.2 — continuous Block-Tarpit and held-space firing
+
+- Block-Tarpit: display “2000 rows for release” and ROWS counters. Crossing
+  the milestone does not end play or reset the counters; independent
+  duels and defensive opponents continue normally.
+- Port Invaders: hold Space for repeat-driven auto-fire without changing
+  the 600 ms recharge or two-projectile cap. F, W and 8 still fire
+  individual requests. PTYs lack physical key-up events; the repeat
+  lease expires after 250 ms of silence.
+
 ## Next milestones
 - `games/brogue-ce` and `games/angband`: audit upstream licenses and
   isolation, integrate only after the adapter and CI pattern is proven.

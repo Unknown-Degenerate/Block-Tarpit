@@ -1,6 +1,6 @@
 # Fail2Play — Port Invaders
 
-**v0.16.1 preview · games/port-invaders**
+**v0.16.2 preview · games/port-invaders**
 
 An isolated SSH arcade honeypot. Port Invaders is an original terminal
 formation shooter: clear 18 waves across three regions, dodge hostile
@@ -19,7 +19,8 @@ python3 tests/test_port_invaders_pty.py
 python3 tests/test_live_keypress.py
 ```
 
-A/D, H/L, arrows or numeric keypad move the ship; Space/F fires;
+A/D, H/L, arrows or numeric keypad move the ship; hold Space for
+auto-fire (F for individual shots);
 E activates a limited defensive pulse; Q/Ctrl-C disconnects. No Enter.
 The [Port Invaders game README](src/games/port_invaders/README.md)
 describes the mechanics, scoring and release gates.
@@ -38,7 +39,8 @@ persistent high-score volume and the ten-percent collective CPU quota.
 
 A four-or-more-row clear now triggers recursive gravity. Connected
 surviving fragments fall, additional completed rows clear, and every
-cleared row counts toward the challenge and score. Smaller clears use
+cleared row counts toward the milestone and score. The displayed
+2000-row milestone never stops the game. Smaller clears use
 ordinary gravity. Clears of five or more rows always send a special of
 the same height; only exact quads advance the four-quad cycle. W rotates
 clockwise; Z rotates counterclockwise. The existing human duels, defensive bots and

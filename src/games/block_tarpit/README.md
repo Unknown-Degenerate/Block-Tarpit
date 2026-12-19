@@ -2,8 +2,10 @@
 
 An original falling-block terminal game in Fail2Play. Play on a 10 × 20
 well (16 visible rows plus four hidden rows) with the seven tetrominoes, next-piece preview, piece statistics, score,
-and line counter. The fictional challenge is **2000 lines for release**.
-Completion closes the decoy session; it never grants a host shell.
+and row counter. The displayed milestone is **2000 rows for release**.
+The row counter continues past 2000 with no automatic completion or time
+limit. Play ends only on game over, voluntary exit, disconnect or failed
+output; gameplay never grants a host shell.
 
 ## Playfield and vanish zone
 

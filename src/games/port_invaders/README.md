@@ -1,4 +1,4 @@
-# Port Invaders — v0.16.1 preview
+# Port Invaders — v0.16.2 preview
 
 Original Rust terminal formation shooter, built independently for
 Fail2Play; no imported game layouts, engine, graphics, music or artwork.
@@ -40,7 +40,8 @@ neither grants actual access.
 |---|---|
 | A/H/4/Left | Move left |
 | D/L/6/Right | Move right |
-| Space/F/W/8 | Fire |
+| Space (hold) | Auto-fire at the normal laser rate |
+| F/W/8 | Fire |
 | E | Defensive pulse |
 | Q/Ctrl-C | Quit |
 
@@ -49,7 +50,10 @@ accepts at most one movement, one firing request and one pulse request
 per tick, and bounds the number of friendly and hostile bullets.
 Fire has a six-tick (600 ms) cooldown and at most two player lasers
 may be in flight; a wave transition cannot reset the cooldown. The HUD
-shows shield durability and laser readiness. This is a single-player adapter;
+shows shield durability and laser readiness. Holding Space renews a short
+fire lease using terminal key-repeat bytes. Normal SSH terminals do not
+report key release, so firing stops after the repeat stream ceases
+(within 250 ms plus one frame). The cooldown and in-flight limit still apply. This is a single-player adapter;
 independent scores use the existing per-game SQLite table (depth = waves
 cleared). Sessions last at most 30 minutes or five minutes without input.
 
