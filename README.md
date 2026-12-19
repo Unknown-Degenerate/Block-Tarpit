@@ -1,5 +1,12 @@
 # Fail2Play — Packet Crossing
 
+**Branch release: v0.15.1 preview · `games/packet-crossing`**
+
+36 stages in six chapters: roads, canals, drifting rafts, dividers, irregular convoys and a narrow final gate. 512 seeded complete bot campaigns passed the model stress test.
+
+[Detailed gameplay, controls, scoring and validation](src/games/packet_crossing/README.md).
+Human balance and real Docker SSH validation remain pending.
+
 **v0.15.1 preview · games/packet-crossing**
 
 An isolated SSH arcade honeypot with an original traffic-avoidance game:
