@@ -63,9 +63,21 @@ def controls(cmd,env):
     s=Session(cmd,env)
     try:
         s.open()
-        for key,col in ((b"a",19),(b"\x1b[C",21),(b"4",19),(b"\x1bOv",21),
-                        (b"h",19),(b"d",21),(b"\x1bOD",19),(b"6",21)):
+        # Each direction runs for four physics frames; allow the entire tap
+        # to settle before testing the opposite direction.
+        for key,col in ((b"a",25),(b"\x1b[C",31),(b"4",25),(b"\x1bOv",31),
+                        (b"h",25),(b"d",31),(b"\x1bOD",25),(b"6",31)):
             s.wait(f"PADDLE COL {col}".encode()+rb"(?:\r?\n)",s.send(key),4)
+        s.wait(rb"GLIDE ON",s.send(b"g"),4)
+        s.wait(rb"PADDLE COL 56",s.send(b"d"),4)
+        s.send(b"s")
+        s.wait(rb"GLIDE OFF",s.send(b"g"),4)
+        # Move back to center for a predictable initial collision.
+        s.wait(rb"GLIDE ON",s.send(b"g"),4)
+        mark=s.send(b"a")
+        s.wait(rb"PADDLE COL (?:2[5-9]|3[0-5])",mark,4)
+        s.send(b"s")
+        s.wait(rb"GLIDE OFF",s.send(b"g"),4)
         launch=s.send(b" ");s.wait(rb"BALL ACTIVE",launch,4)
         s.wait(rb"SCORE [1-9][0-9]*",launch,8)
         s.wait(rb"PAUSED: P TO RESUME",s.send(b"p"),4)
@@ -83,9 +95,14 @@ def loss(cmd,env):
         for remaining in (2,1):
             start=s.send(b" ")
             s.wait(rb"BALL ACTIVE",start,4)
+            s.wait(rb"GLIDE ON",s.send(b"g"),4)
+            s.send(b"a")
             s.wait(f"LIVES {remaining} ".encode(),start,20)
             s.wait(rb"READY: SPACE TO SERVE",start,4)
+            s.wait(rb"GLIDE OFF",s.send(b"g"),4)
         start=s.send(b" ")
+        s.wait(rb"GLIDE ON",s.send(b"g"),4)
+        s.send(b"a")
         s.wait(rb"LIVES 0 ",start,20)
         s.wait(rb"NO LIVES LEFT",start,4)
         s.wait(rb"ACCESS DENIED",start,6);s.closed()

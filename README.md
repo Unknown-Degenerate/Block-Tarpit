@@ -1,33 +1,23 @@
 # Fail2Play — Brute Force Bricks
 
-**v0.13.0 preview · `games/brute-force-bricks`**
+**v0.13.1 preview · `games/brute-force-bricks`**
 
-Brute Force Bricks is an original, single-player terminal brick-breaking
-campaign. Clear six increasingly difficult stages, aim rebounds with the paddle,
-break reinforced bricks and catch falling power-ups. High scores are retained
-independently of other Fail2Play games.
+Brute Force Bricks is an original single-player terminal arcade game with
+six repeating, increasingly armored layouts, smooth collision physics,
+steel bricks, combo scoring, multiball and four falling power-ups.
+Independent high scores are retained.
 
 ## Play locally
 
 ```sh
 cargo build --release --locked
-cargo run --release --locked -- --game brute-force-bricks
+target/release/fail2play --game brute-force-bricks
 ```
 
-| Key | Action |
-| --- | --- |
-| A / H / 4 / ← | Move paddle left |
-| D / L / 6 / → | Move paddle right |
-| Space | Serve the ball after starting, losing a life or advancing a stage |
-| P | Pause or resume |
-| Q / Ctrl-C | Exit immediately |
-
-You start with three lives. Hit away from the center of the paddle to steer
-the ball at a sharper angle. Ordinary bricks require one hit; reinforced
-bricks require two or three. Catch falling **W** (wide paddle), **S** (slower
-ball), **+** (extra life) and **P** (piercing ball) with the paddle.
-Every brick cleared advances progress; clearing the board unlocks the next
-stage. No key requires Enter.
+A/H/4/← and D/L/6/→ move; Space/↑ serves; G toggles glide; S/↓
+stops; P pauses; Q/Ctrl-C exits. No Enter is required. Destroy damageable
+bricks to advance, catch W (wide), S (slow), M (multiball) and + (life).
+Steel is indestructible. See the [game README](src/games/brute_force_bricks/README.md).
 
 ## SSH deployment
 

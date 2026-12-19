@@ -1,5 +1,6 @@
 mod multiplayer;
 mod garbage;
+mod bot;
 use self::garbage::{Attack, AttackCycle, FORMATIONS, FULL_ROW};
 use self::multiplayer::{MatchClient, Rival, Snapshot};
 use std::io::{self, Write};
@@ -494,6 +495,13 @@ fn run(out: &mut impl Write, input: mpsc::Receiver<u8>, seed: u64,
     out.flush()
 }
 pub fn launch() -> io::Result<()> {
+    // Developer tool: FAIL2PLAY_BOT_DUEL="seer hunter" watches two bots play.
+    // SSH clients cannot set environment variables (see sshd_config), so this
+    // is reachable only from a local shell or `docker compose exec -e`.
+    if let Some(spec) = std::env::var_os("FAIL2PLAY_BOT_DUEL") {
+        let args: Vec<String> = spec.to_string_lossy().split_whitespace().map(String::from).collect();
+        return bot::bot_duel(&args);
+    }
     let seed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
     let recorder = ScoreRecorder::from_ssh_env();
     crate::terminal::run_with_io(|out, input, interactive|
