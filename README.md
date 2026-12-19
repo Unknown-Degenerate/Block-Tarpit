@@ -1,6 +1,6 @@
 # Fail2Play
 
-**v0.18.0 · eleven-game integration candidate — not yet stable**
+**v0.18.1 · eleven-game integration candidate — not yet stable**
 
 An isolated SSH arcade honeypot with immediate-keypress terminal games and
 one game per UTC day. No game, score, password or supplied command grants
@@ -72,7 +72,8 @@ does not terminate the game. Four-or-more-row clears enable recursive gravity;
 special garbage for more than four rows matches the cleared height, while
 only exact quads advance the four-quad cycle. Multiplayer, local bot duels,
 and escalating superhuman-play protection are available. Survivor is a
-separate adaptive local test pilot; Divine Smite remains the master defense.
+separate three-ply local test pilot; Divine Smite uses a victory-focused
+variant. The bot lab supports controlled random-placement rates.
 
 ```sh
 FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game block-tarpit
@@ -99,3 +100,6 @@ the decoy. No legitimate credentials are collected or reused. Never expose
 the unvalidated preview, give it host credentials, or mount Minecraft data.
 Preserve the named data volume, keep IP-linked scores private, and back up
 before schema changes. No game outcome grants real access.
+
+**Carousel update:** slot 7 is Brogue CE; slot 10 is Brute Force Bricks.
+Angband uses explicit private session directories. Native startup retest is pending.

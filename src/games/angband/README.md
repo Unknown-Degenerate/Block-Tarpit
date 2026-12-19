@@ -46,3 +46,13 @@ connects, disconnection and simultaneous sessions on the actual server.
 - [ ] Verify real native death/win score records and isolated state.
 - [ ] Verify Docker resource bounds and both sandbox routes.
 - [ ] Complete licensing/source availability review and campaign tests.
+
+### Private directory startup fix
+
+If the engine reports `Cannot create '/Angband'`, rebuild the Rust
+adapter. It now passes explicit relative user, save, panic, score and
+archive directories before character selection, inside the private session
+root. No root directory creation or reduced sandbox confinement is needed.
+The existing pinned native build can be reused. The static probe verifies
+these arguments and a writable private score file; retest real character
+birth and movement on the deployment host.

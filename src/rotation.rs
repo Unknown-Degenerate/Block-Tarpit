@@ -75,7 +75,7 @@ mod tests {
     }
     #[test]
     fn eleven_game_cycle_and_boundaries(){
-        let roster=parse_schedule("block-tarpit\nrogue-access\nthe-counter\nthe-depths\nnethack\npacket-paddle\nbrute-force-bricks\npacket-crossing\nport-invaders\nbrogue-ce\nangband").unwrap();
+        let roster=parse_schedule("block-tarpit\nrogue-access\nthe-counter\nthe-depths\nnethack\npacket-paddle\nbrogue-ce\npacket-crossing\nport-invaders\nbrute-force-bricks\nangband").unwrap();
         assert_eq!(roster.len(),11);
         for day in 0..44u64{
             let expected=roster[day as usize%11];

@@ -2,7 +2,7 @@
 import os,pathlib,subprocess,time
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 BIN=ROOT/"target/release/fail2play"
-ROSTER="block-tarpit rogue-access the-counter the-depths nethack packet-paddle brute-force-bricks packet-crossing port-invaders brogue-ce angband".split()
+ROSTER="block-tarpit rogue-access the-counter the-depths nethack packet-paddle brogue-ce packet-crossing port-invaders brute-force-bricks angband".split()
 def main():
     roster=[line.split("#",1)[0].strip() for line in (ROOT/"rotation.conf").read_text().splitlines()]
     assert [x for x in roster if x]==ROSTER

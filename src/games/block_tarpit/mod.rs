@@ -435,6 +435,7 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
     let mut waves_survived=0u8;
     let mut auto_keys=std::collections::VecDeque::new();
     let mut auto_piece=u64::MAX;
+    let mut auto_y=i32::MIN;
     let mut next_auto=start;
     let mut auto_duel=false;
     let mut rival:Option<Rival>=None;
@@ -473,7 +474,7 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
                             if changed { game.reset_attack_cycle(); }
                             game.versus=rival.is_some() && !paused;
                             outbound=Attack::default();
-                            if !exchange.incoming.is_empty() { game.add_garbage(exchange.incoming); }
+                            if !exchange.incoming.is_empty() { auto_keys.clear();game.add_garbage(exchange.incoming); }
                             if changed || was_paused || paused { next_tick=Instant::now()+TICK; }
                             dirty|=had_rival || rival.is_some();
                         }
@@ -581,8 +582,8 @@ fn run_controlled(out:&mut impl Write,input:mpsc::Receiver<u8>,mut game:Game,see
                     Ok(b'q'|b'Q'|3)=>Ok(b'q'),
                     Ok(_)=>Err(RecvTimeoutError::Timeout),
                     Err(RecvTimeoutError::Timeout) if !paused&&Instant::now()>=next_auto=>{
-                        if auto_piece!=game.placed||auto_keys.is_empty(){
-                            auto_piece=game.placed;auto_keys=match mode {AutoPilot::Master=>defense::plan_keys(&game,true),AutoPilot::Survivor=>defense::survivor_keys(&game)};
+                        if auto_piece!=game.placed||auto_keys.is_empty()||matches!(mode,AutoPilot::Survivor)&&auto_y!=game.active.y{
+                            auto_y=game.active.y;auto_piece=game.placed;auto_keys=match mode {AutoPilot::Master=>defense::plan_keys(&game,true),AutoPilot::Survivor=>defense::survivor_keys(&game)};
                         }
                         next_auto=Instant::now()+interval;
                         Ok(auto_keys.pop_front().unwrap_or(b'x'))

@@ -25,7 +25,19 @@ def main(game):
     executable,version=engines[game]
     with tempfile.TemporaryDirectory() as work:
         path=pathlib.Path(work);engine=path/("."+game);engine.mkdir()
-        src=path/"probe.c";src.write_text(PROBE)
+        src=path/"probe.c"
+        source=PROBE
+        if game=="angband":
+            source=source.replace("#include <termios.h>","#include <termios.h>\n#include <string.h>")
+            source=source.replace("int main(void) {",'''int main(int argc,char **argv) {
+                const char *expected[]={"-duser=lib/user","-dsave=lib/save","-dpanic=lib/panic",
+                    "-dscores=lib/scores","-darchive=lib/user/archive","-n","-uPlayer","-mgcu","--","-n1"};
+                if(argc!=11)return 21;
+                for(int i=0;i<10;i++)if(strcmp(argv[i+1],expected[i]))return 22;
+                int scorefd=open("lib/scores/probe-score",O_CREAT|O_WRONLY,0600);
+                if(scorefd<0||close(scorefd))return 23;
+            ''')
+        src.write_text(source)
         subprocess.run(["cc","-static","-O2",str(src),"-o",str(engine/executable)],check=True)
         (engine/"engine-version").write_text(version+"\n")
         # The Angband adapter uses these immutable directory aliases.

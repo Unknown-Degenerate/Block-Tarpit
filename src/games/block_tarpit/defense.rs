@@ -80,7 +80,7 @@ pub(super) struct Bot {
 impl Bot {
     pub fn new(tier:u8,seed:u64,now:Duration)->Self{
         let mut game=Game::new(seed);game.versus=true;
-        Self{game,tier,start:now,next:now+INTRO+Duration::from_millis(INTERVALS[tier as usize-1]),rng:seed.max(1)}
+        Self{game,tier,start:now,next:now+INTRO+Duration::from_millis(INTERVALS[tier as usize-1]),rng:if tier==6{(seed^0xD1B54A32D192ED03).max(1)}else{seed.max(1)}}
     }
     pub fn paused(&self,now:Duration)->bool {now.saturating_sub(self.start)<INTRO}
     pub fn notice(&self,now:Duration)->Option<Notice>{
@@ -104,6 +104,19 @@ impl Bot {
 }
 
 pub(super) fn place_for_tier(game:&mut Game,tier:u8,rng:&mut u64)->u32 {
+    place_for_tier_with_noise(game,tier,rng,super::bot::SMITE_NOISE_PCT)
+}
+pub(super) fn place_for_tier_with_noise(game:&mut Game,tier:u8,rng:&mut u64,noise:u8)->u32{
+    if tier!=6{return place_for_tier_legacy(game,tier,rng);}
+    if game.dead{return 0;}
+    let keys=if super::bot::noise_roll(rng,noise){
+        super::bot::random_landing(game,rng).unwrap_or_else(||super::bot::three_ply_keys(game,super::bot::Goal::Victory))
+    }else{super::bot::three_ply_keys(game,super::bot::Goal::Victory)};
+    let mut cleared=0;
+    for k in keys{cleared+=super::bot::apply_key(game,k);}
+    cleared
+}
+pub(super) fn place_for_tier_legacy(game:&mut Game,tier:u8,rng:&mut u64)->u32 {
         let master=tier==6;
         let mut options=candidates(game,master);
         if options.is_empty(){return game.drop_piece();}
@@ -166,36 +179,9 @@ pub(super) fn plan_keys(game:&Game,master:bool)->VecDeque<u8>{
     let i=if master{master_index(&options)}else{0};
     options.swap_remove(i).keys
 }
-/// Private endurance pilot: defend stack health, with preview lookahead.
-/// Unlike Divine Smite it does not optimize garbage pressure.
+/// Three-ply Seer-derived endurance pilot: only current and preview are known.
 pub(super) fn survivor_keys(game:&Game)->VecDeque<u8>{
-    let mut options=candidates(game,false);
-    for c in &mut options {c.value=survival_value(&c.game,c.cleared);}
-    options.sort_by_key(|c|(std::cmp::Reverse(c.value),c.keys.len()));
-    let Some((i,_))=options.iter().take(8).enumerate().max_by_key(|(_,c)|{
-        let future=candidates(&c.game,false).iter().map(|n|survival_value(&n.game,n.cleared))
-            .max().unwrap_or(-1_000_000);
-        (c.value+2*future,std::cmp::Reverse(c.keys.len()))
-    })else{return VecDeque::from([b'x']);};
-    options.swap_remove(i).keys
-}
-fn survival_value(g:&Game,cleared:u32)->i32{
-    if g.dead{return -1_000_000;}
-    let mut heights=[0i32;WIDTH];
-    let mut holes=0;let mut covered=0;
-    for x in 0..WIDTH{
-        if let Some(top)=(0..HEIGHT).find(|&y|g.board[y][x]!=0){
-            heights[x]=(HEIGHT-top) as i32;
-            for y in top+1..HEIGHT{
-                if g.board[y][x]==0{holes+=1;covered+=(y-top) as i32;}
-            }
-        }
-    }
-    let top=*heights.iter().max().unwrap();
-    let sum:i32=heights.iter().sum();
-    let rough:i32=heights.windows(2).map(|v|(v[0]-v[1]).abs()).sum();
-    // No preference for a four-line clear; take safer smaller clears.
-    62*cleared as i32-180*holes-8*covered-8*sum-7*rough-22*top-25*(top-8).max(0).pow(2)
+    super::bot::three_ply_keys(game,super::bot::Goal::Survive)
 }
 fn evaluate(g:&Game,cleared:u32,master:bool)->i32{
     if g.dead{return -100_000;}
@@ -230,6 +216,13 @@ mod tests{
     use super::*;
     fn sample(d:&mut Defense,start:u64,end:u64,fast:bool){
         for t in start..=end{d.observe(Duration::from_secs(t),if fast {4*t}else{t},if fast{t}else{t/4});}
+    }
+    #[test]fn new_smite_places_one_piece_under_both_noise_extremes(){
+        for noise in [0,100]{
+            let mut g=Game::new(17);let mut rng=29;
+            place_for_tier_with_noise(&mut g,6,&mut rng,noise);
+            assert_eq!(g.placed,1);assert!(!g.dead);assert!(g.fits(&g.active));
+        }
     }
     #[test]fn detection_requires_sustained_recent_results(){
         let mut d=Defense::new();sample(&mut d,0,11,true);

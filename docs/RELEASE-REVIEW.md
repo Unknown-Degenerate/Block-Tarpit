@@ -136,3 +136,16 @@ The local --today-at command is diagnostic only and never launches a game.
   structural rotation test initially caught an extra selector call in the
   diagnostic path; fixed to share one dispatch call, then all three structural
   tests passed.
+
+## v0.18.1 follow-up
+
+The operator confirmed Brogue CE starts and plays and daily rotation works.
+Angband failed at native startup with `Cannot create '/Angband'`; explicit
+private paths now avoid home lookup. Real Angband startup needs retesting.
+
+- Three focused bot strategy/legality tests passed.
+- Five rotation tests, three structural rotation tests, and the two-cycle
+  eleven-slot carousel CLI test passed after the slot 7/10 exchange.
+- The Angband static sandbox probe passed with the explicit directory
+  arguments and a private score write. This is not a native campaign test.
+- New tournament and aggregate CPU measurements remain pending.

@@ -322,7 +322,7 @@ cargo build --release --locked
 FAIL2PLAY_BOT_DUEL="hunter seer" BOT_KEY_MS=45 target/release/fail2play --game block-tarpit
 ```
 
-The two styles may be `steady`, `hunter` or `seer`. Set `BOT_SEED=42`
+The two styles may be `steady`, `hunter`, `seer` or `seer-pure`. Set `BOT_SEED=42`
 for a repeatable match. `BOT_KEY_MS` controls the delay between bot actions.
 Ctrl-C stops the spectator session; run `tput cnorm` if the cursor remains
 hidden. This is an operator-side exhibition, separate from live SSH matches
@@ -351,11 +351,15 @@ python3 tests/test_block_tarpit_master_pty.py
 BOT_SEED=17 FAIL2PLAY_SURVIVOR_TEST=1 target/release/fail2play --game block-tarpit
 ```
 
-This separate endurance pilot favors safe placements and preview lookahead,
-while the original master and Divine Smite remain aggressive. Run the
+This endurance pilot uses a Seer-derived three-ply strategy. Divine Smite
+now uses the same search with a victory-focused objective. Run the
 [operator bot lab](../../../docs/BLOCK-TARPIT-BOT-LAB.md) to compare all
-11 configurations in round-robin duels and solo survival; send the CSV
+13 configurations in round-robin duels and solo survival; send the CSV
 for analysis. Both operator tests are isolated from player scores and
-matchmaking. No rankings or endurance results have been verified yet.
+matchmaking. Historical operator results are documented in the bot lab; the new strategy still needs tournament validation.
 
 The local Survivor test pilot now slows down in solo play and accelerates during defensive duels. See [the bot lab](../../../docs/BLOCK-TARPIT-BOT-LAB.md) for evaluation commands.
+
+Survivor evaluates the current piece, preview and all seven possible third
+pieces. Divine Smite and Seer use 5% random legal placements by default.
+The local bot lab exposes adjustable rates and undiluted historical baselines.

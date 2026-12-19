@@ -342,3 +342,13 @@ readiness audit and Minecraft deployment instructions are in
 [RELEASE-REVIEW.md](RELEASE-REVIEW.md) and
 [MINECRAFT-HOST-DEPLOYMENT.md](MINECRAFT-HOST-DEPLOYMENT.md). Do not merge to
 main until the listed gates pass. The original per-game documentation is retained.
+
+### v0.18.1 integration follow-up
+
+- Survivor: Seer-derived three-ply strategy, existing adaptive pacing.
+- Divine Smite: victory-focused three-ply strategy; Seer and Smite start
+  at 5% random legal placements, with local comparison baselines.
+- Carousel: exchange slots 7 (Brogue CE) and 10 (Brute Force Bricks).
+- Angband: explicit private directories to avoid the upstream home lookup.
+- Operator confirmed Brogue CE and rotation work; repeat native Angband
+  startup and run the new bot tournament before promoting to main.
